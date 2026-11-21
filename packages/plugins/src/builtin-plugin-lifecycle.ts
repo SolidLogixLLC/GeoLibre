@@ -18,6 +18,8 @@ export interface LazyPluginContext {
   isRegistered: () => boolean;
   changed: () => void;
   reportError: (error: unknown) => void;
+  /** Called each time the real implementation is loaded for this plugin. */
+  loaded?: (implementation: GeoLibrePlugin) => void;
 }
 
 /** Retain serializable settings while the implementation is unavailable. */
@@ -75,6 +77,7 @@ export function createLazyPlugin(registration: LazyPluginRegistration, context: 
         )
           return;
         loadedImplementation = implementation;
+        context.loaded?.(implementation);
         try {
           applyPending(implementation, app);
           context.changed();
@@ -112,6 +115,7 @@ export function createLazyPlugin(registration: LazyPluginRegistration, context: 
         `Plugin '${metadata.id}' preparation was superseded.`,
       );
     loadedImplementation = implementation;
+    context.loaded?.(implementation);
     applyPending(implementation, app);
     return implementation;
   };
@@ -140,6 +144,7 @@ export function createLazyPlugin(registration: LazyPluginRegistration, context: 
         )
           return false;
         loadedImplementation = implementation;
+        context.loaded?.(implementation);
         applyPending(implementation, app);
         const result = await implementation.activate(app);
         return generation === activationGeneration &&
