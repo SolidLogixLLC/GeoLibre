@@ -23,6 +23,7 @@ import {
   type LineGapLabelResult,
 } from "./line-gap-labels";
 import { POLYGON_LABEL_AREA_PROPERTY, polygonLabelPoints } from "./polygon-label-points";
+import { vectorTileLabelLayerId } from "./vector-tile-layer-ids";
 import {
   MIN_LAYER_ZOOM,
   MAX_LAYER_ZOOM,
@@ -584,4 +585,80 @@ function attributeLabelOverrides(
     ? (["all", nonMarkerFilter, visibilityOverride] as unknown as maplibregl.FilterSpecification)
     : nonMarkerFilter;
   return { labelBaseFilter, sizeOverride, colorOverride, opacityOverride, priorityOverride };
+}
+
+/**
+ * The attribute-driven labels symbol layer for one `"vector-tiles"` source
+ * layer, the tiled counterpart of {@link applyAttributeLabelLayer}. It shares
+ * that path's text field and data-defined overrides, so `setLayerStyle`
+ * behaves the same on a GeoJSON and a vector-tiles layer, but has no
+ * aggregated (deduplicated) label source: that is built from locally held
+ * features, which a tileset never has. Each source layer gets its own scoped
+ * id, so a multi-source-layer tileset does not collide on one symbol layer.
+ *
+ * @returns The label layer's id when one is drawn, so the caller keeps it out
+ *   of stale-layer cleanup; `undefined` when labels are off.
+ */
+export function syncVectorTileLabelLayer(
+  map: maplibregl.Map,
+  layer: GeoLibreLayer,
+  src: string,
+  sourceLayer: string,
+  layerPart: string | undefined,
+  visibility: "visible" | "none",
+  beforeId?: string,
+): string | undefined {
+  const id = vectorTileLabelLayerId(layer.id, layerPart);
+  const labels = layerLabelStyle(layer);
+  if (
+    layer.style.extrusionEnabled ||
+    !labels.enabled ||
+    (!labels.expression.trim() && !labels.field)
+  ) {
+    removeIfExists(map, id);
+    return undefined;
+  }
+  const textField = attributeLabelTextField(labels, null);
+  if (textField === "") {
+    removeIfExists(map, id);
+    return undefined;
+  }
+  const labelZoom = labelZoomRange(labels, layer.style);
+  const { labelBaseFilter, sizeOverride, colorOverride, opacityOverride, priorityOverride } =
+    attributeLabelOverrides(labels, null);
+  ensureLayer(
+    map,
+    id,
+    {
+      id,
+      type: "symbol",
+      source: src,
+      "source-layer": sourceLayer,
+      ...labelZoom,
+      filter: withFeatureFilters(layer, labelBaseFilter),
+      layout: {
+        "text-field": textField,
+        "text-font": textFontForMapStyle(map),
+        "text-size": sizeOverride ?? Math.max(1, labels.size),
+        "symbol-placement": labels.placement === "line" ? "line" : "point",
+        "text-allow-overlap": labels.allowOverlap,
+        "text-ignore-placement": labels.allowOverlap,
+        "text-anchor": labels.anchor,
+        "text-offset": [labels.offsetX, labels.offsetY],
+        "text-rotate": labels.rotation,
+        "text-max-width": Math.max(1, labels.maxWidth),
+        "text-transform": labels.transform,
+        "symbol-sort-key": priorityOverride as unknown as PropertyValueSpecification<number>,
+        visibility,
+      },
+      paint: {
+        "text-color": colorOverride ?? labels.color,
+        "text-halo-color": labels.haloColor,
+        "text-halo-width": Math.max(0, labels.haloWidth),
+        "text-opacity": opacityOverride ?? layer.opacity,
+      },
+    },
+    beforeId,
+  );
+  return id;
 }

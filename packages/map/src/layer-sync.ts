@@ -66,6 +66,7 @@ import {
   vectorTileLayerId,
   vectorTileLineLayerId,
   vectorTileCircleLayerId,
+  vectorTileLabelLayerId,
   vectorTileAllStyleLayerIds,
 } from "./layer-sync-tiles";
 export {
@@ -79,6 +80,7 @@ export {
   vectorTileLayerId,
   vectorTileLineLayerId,
   vectorTileCircleLayerId,
+  vectorTileLabelLayerId,
   vectorTileStyleLayerIds,
 } from "./layer-sync-tiles";
 export { hasLineGapLabels } from "./layer-sync-labels";
@@ -207,6 +209,7 @@ export function removeLayerFromMap(
     vectorTileLineLayerId(layerId),
     vectorTileLayerId(layerId),
     vectorTileLayerId(layerId, true),
+    vectorTileLabelLayerId(layerId),
   ]) {
     if (map.getLayer(id)) map.removeLayer(id);
   }

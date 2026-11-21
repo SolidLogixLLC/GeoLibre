@@ -1,7 +1,25 @@
 // Raster tile, video, image, vector tile and MBTiles layers.
 
 import { type GeoLibreLayer, isTileAddressError, resolveLayerTileAddress } from "@geolibre/core";
-import { encodeVectorTileLayerPart } from "./vector-tile-layer-ids";
+import {
+  getVectorTileSourceLayers,
+  vectorTileCircleLayerId,
+  vectorTileLabelLayerId,
+  vectorTileLayerId,
+  vectorTileLineLayerId,
+  vectorTileScopedSourceLayer,
+  vectorTileStyleLayerIds,
+} from "./vector-tile-layer-ids";
+// Re-exported for the callers that reach these through `layer-sync`; the pure id
+// builders live in `vector-tile-layer-ids` so MapLibre-free code can use them.
+export {
+  vectorTileCircleLayerId,
+  vectorTileLabelLayerId,
+  vectorTileLayerId,
+  vectorTileLineLayerId,
+  vectorTileStyleLayerIds,
+} from "./vector-tile-layer-ids";
+import { syncVectorTileLabelLayer } from "./layer-sync-labels";
 import type * as maplibregl from "maplibre-gl";
 import { sourceId } from "./geojson-loader";
 import { circlePaint, fillExtrusionPaint, fillPaint, linePaint, rasterPaint } from "./style-mapper";
@@ -260,8 +278,11 @@ export function syncVectorTileLayer(
   if (!url && !(tiles && tiles.length > 0)) return;
   const existingSource = map.getSource(src) as VectorSourceLike | undefined;
   if (!existingSource) {
+    // Carry a source attribution (a plugin's addVectorTileLayer option) into
+    // MapLibre's attribution control, as the GeoJSON sources do.
+    const attribution = stringSource(layer.source.attribution);
     if (url) {
-      map.addSource(src, { type: "vector", url });
+      map.addSource(src, { type: "vector", url, ...(attribution ? { attribution } : {}) });
     } else {
       const bounds = layer.source.bounds;
       map.addSource(src, {
@@ -272,6 +293,7 @@ export function syncVectorTileLayer(
         ...(Array.isArray(bounds) && bounds.length === 4
           ? { bounds: bounds as [number, number, number, number] }
           : {}),
+        ...(attribution ? { attribution } : {}),
       });
     }
   } else {
@@ -380,6 +402,16 @@ export function syncVectorTileLayer(
         beforeId,
       );
     }
+    const labelId = syncVectorTileLabelLayer(
+      map,
+      layer,
+      src,
+      sourceLayer,
+      layerPart,
+      visibility,
+      beforeId,
+    );
+    if (labelId) currentLayerIds.add(labelId);
   }
 
   removeStaleVectorTileLayers(map, layer.id, currentLayerIds);
@@ -596,46 +628,6 @@ export function mbtilesAllStyleLayerIds(layer: GeoLibreLayer): string[] {
   ]);
 }
 
-export function vectorTileLayerId(
-  layerId: string,
-  extrusionEnabled = false,
-  sourceLayer?: string,
-): string {
-  if (sourceLayer) {
-    return `layer-${layerId}-vector-${encodeVectorTileLayerPart(sourceLayer)}-${extrusionEnabled ? "extrusion" : "fill"}`;
-  }
-  return `layer-${layerId}-${extrusionEnabled ? "vector-extrusion" : "vector"}`;
-}
-
-export function vectorTileLineLayerId(layerId: string, sourceLayer?: string): string {
-  if (sourceLayer) {
-    return `layer-${layerId}-vector-${encodeVectorTileLayerPart(sourceLayer)}-line`;
-  }
-  return `layer-${layerId}-vector-line`;
-}
-
-export function vectorTileCircleLayerId(layerId: string, sourceLayer?: string): string {
-  if (sourceLayer) {
-    return `layer-${layerId}-vector-${encodeVectorTileLayerPart(sourceLayer)}-circle`;
-  }
-  return `layer-${layerId}-vector-circle`;
-}
-
-export function vectorTileStyleLayerIds(layer: GeoLibreLayer): string[] {
-  if (layer.type !== "vector-tiles") return [];
-  return getVectorTileSourceLayers(layer).flatMap((sourceLayer) => {
-    const layerPart = vectorTileScopedSourceLayer(layer, sourceLayer);
-    if (layer.style.extrusionEnabled) {
-      return [vectorTileLayerId(layer.id, true, layerPart)];
-    }
-    return [
-      vectorTileCircleLayerId(layer.id, layerPart),
-      vectorTileLineLayerId(layer.id, layerPart),
-      vectorTileLayerId(layer.id, false, layerPart),
-    ];
-  });
-}
-
 export function vectorTileAllStyleLayerIds(layer: GeoLibreLayer): string[] {
   if (layer.type !== "vector-tiles") return [];
   return getVectorTileSourceLayers(layer).flatMap((sourceLayer) => {
@@ -645,28 +637,9 @@ export function vectorTileAllStyleLayerIds(layer: GeoLibreLayer): string[] {
       vectorTileLineLayerId(layer.id, layerPart),
       vectorTileLayerId(layer.id, false, layerPart),
       vectorTileLayerId(layer.id, true, layerPart),
+      vectorTileLabelLayerId(layer.id, layerPart),
     ];
   });
-}
-
-function getVectorTileSourceLayers(layer: GeoLibreLayer): string[] {
-  const sourceLayers = layer.source.sourceLayers ?? layer.metadata.sourceLayers;
-  if (Array.isArray(sourceLayers)) {
-    return sourceLayers.filter(
-      (sourceLayer): sourceLayer is string =>
-        typeof sourceLayer === "string" && sourceLayer.length > 0,
-    );
-  }
-
-  const sourceLayer = layer.source.sourceLayer;
-  return typeof sourceLayer === "string" && sourceLayer.length > 0 ? [sourceLayer] : [];
-}
-
-function vectorTileScopedSourceLayer(
-  layer: GeoLibreLayer,
-  sourceLayer: string,
-): string | undefined {
-  return getVectorTileSourceLayers(layer).length > 1 ? sourceLayer : undefined;
 }
 
 function removeStaleVectorTileLayers(
