@@ -2,11 +2,17 @@
  * What picking a search result does to the map, shared by the Layers panel's
  * search box and the command palette so the two cannot drift: a feature is
  * selected and framed the way the attribute table does it, a place is framed by
- * its extent, and a layer is selected and framed like its Zoom to layer button.
+ * its extent, a layer is selected and framed like its Zoom to layer button, and
+ * a plugin provider's result is framed and handed back to its provider.
  */
 
 import { type GeocodeMatch, useAppStore } from "@geolibre/core";
 import type { MapEngine } from "@geolibre/map";
+import {
+  type GeoLibreSearchProvider,
+  type GeoLibreSearchResult,
+  getSearchProvidersSnapshot,
+} from "@geolibre/plugins";
 import { geocodeResultCamera, POINT_RESULT_ZOOM } from "./geocode-camera";
 
 /** A feature found by `searchLayerFeatures`, as much of it as a pick needs. */
@@ -93,4 +99,60 @@ export function selectAndFitLayer(
   store.selectLayer(layerId);
   if (!engine || engine.fitLayer(layer)) return null;
   return engine.isLayerOutsideMapCrs?.(layer) ? "outsideMapCrs" : "unknownExtent";
+}
+
+/**
+ * Move the camera onto a point. The globe keeps its instant placement: its
+ * animated camera path differs in flat scene modes, and search previously used
+ * the store's applyView path rather than a flight there.
+ */
+function moveToPoint(engine: MapEngine, center: [number, number], zoom?: number): void {
+  // eslint-disable-next-line local/no-renderer-kind-checks -- the Cesium camera's flight path, not a capability, is why the globe jumps instead
+  if (engine.kind === "cesium") {
+    const store = useAppStore.getState();
+    store.setMapView({
+      center,
+      zoom: zoom ?? Math.max(store.mapView.zoom, POINT_RESULT_ZOOM),
+    });
+  } else {
+    engine.flyTo({
+      center,
+      zoom: zoom ?? Math.max(engine.readView().zoom, POINT_RESULT_ZOOM),
+    });
+  }
+}
+
+/**
+ * Pick a result a plugin search provider returned: frame it (its `bbox` when it
+ * has one, else its point at its own `zoom` or the current zoom, never closer
+ * than {@link POINT_RESULT_ZOOM}), then hand it to the provider's `onSelect`.
+ *
+ * The provider is looked up again by id, because it may have been unregistered
+ * (its plugin deactivated) between the query and the pick, and then has no say.
+ * A throwing `onSelect` is warned about and swallowed so the map has already
+ * moved and the host carries on. The caller keeps what is its own (the Layers
+ * panel's marker), which it draws before calling this.
+ *
+ * @param engine - The map engine, or null while the map is unavailable (the
+ *   provider is still told about the pick).
+ * @param providerId - The id of the provider that returned the result.
+ * @param result - The picked result.
+ */
+export function pickProviderResult(
+  engine: MapEngine | null,
+  providerId: string,
+  result: GeoLibreSearchResult,
+): void {
+  if (engine) {
+    if (result.bbox) engine.fitBounds(result.bbox);
+    else moveToPoint(engine, [result.lng, result.lat], result.zoom);
+  }
+  const current = getSearchProvidersSnapshot().providers.find(
+    (provider: GeoLibreSearchProvider) => provider.id === providerId,
+  );
+  try {
+    current?.onSelect?.(result);
+  } catch (error) {
+    console.warn(`Search provider '${providerId}' threw in onSelect.`, error);
+  }
 }

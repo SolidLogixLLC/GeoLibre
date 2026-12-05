@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import type { Feature, FeatureCollection } from "geojson";
 import type { GeoLibreLayer, LayerGroup } from "@geolibre/core";
 import { type Command, rankCommands } from "../apps/geolibre-desktop/src/lib/commands";
+import type { GeoLibreSearchResult } from "@geolibre/plugins";
 import type { FeatureSearchMatch } from "../apps/geolibre-desktop/src/lib/feature-search";
+import type { SearchProviderGroup } from "../apps/geolibre-desktop/src/lib/search-providers";
 import {
   MAX_LAYER_RESULTS,
   mergePaletteResults,
@@ -11,6 +13,7 @@ import {
   paletteFeatureResults,
   paletteLayerResults,
   palettePlaceResult,
+  paletteProviderResults,
   refineFeatureResults,
 } from "../apps/geolibre-desktop/src/lib/palette-search";
 
@@ -60,6 +63,7 @@ function harness(overrides: Partial<PaletteSearchOptions> = {}) {
         calls.push(`feature:${match.layerId}:${match.featureId}`);
       },
       searchPlace: (query) => calls.push(`place:${query}`),
+      openProviderResult: (providerId, result) => calls.push(`provider:${providerId}:${result.id}`),
     },
     labels: {
       layersGroup: "Layers",
@@ -248,6 +252,97 @@ describe("palettePlaceResult", () => {
     const { options } = harness();
     assert.deepEqual(palettePlaceResult("s", options), []);
     assert.deepEqual(palettePlaceResult("lisbon", { ...options, places: false }), []);
+  });
+});
+
+describe("paletteProviderResults", () => {
+  const found = (id: string, patch: Partial<GeoLibreSearchResult> = {}): GeoLibreSearchResult => ({
+    id,
+    label: `Kilby ${id}`,
+    lng: -100.5,
+    lat: 40.25,
+    ...patch,
+  });
+  const GROUPS: SearchProviderGroup[] = [
+    {
+      providerId: "sites",
+      title: "Facilities",
+      results: [found("A", { detail: "Landfill · Utah" }), found("B")],
+    },
+    { providerId: "wells", title: "Wells", results: [found("W1")] },
+  ];
+
+  it("lists one row per result under its provider's title, ranked like a feature match", () => {
+    const { options } = harness();
+    const rows = paletteProviderResults(GROUPS, options);
+    assert.deepEqual(
+      rows.map((r) => [r.command.group, r.command.title, r.command.detail, r.rank]),
+      [
+        ["Facilities", "Kilby A", "Landfill · Utah", 2],
+        ["Facilities", "Kilby B", undefined, 2],
+        ["Wells", "Kilby W1", undefined, 2],
+      ],
+    );
+  });
+
+  it("gives each row an id of its own, even when two providers share a result id", () => {
+    const { options } = harness();
+    const ids = paletteProviderResults(
+      [
+        { providerId: "one", title: "One", results: [found("X")] },
+        { providerId: "two", title: "Two", results: [found("X")] },
+      ],
+      options,
+    ).map((r) => r.command.id);
+    assert.equal(new Set(ids).size, 2);
+  });
+
+  it("lists a result id a provider repeats only once", () => {
+    const { options } = harness();
+    const rows = paletteProviderResults(
+      [{ providerId: "sites", title: "Facilities", results: [found("A"), found("A")] }],
+      options,
+    );
+    assert.equal(rows.length, 1);
+  });
+
+  it("hands the picked result to the action, and does nothing before the pick", () => {
+    const { options, calls } = harness();
+    const [first] = paletteProviderResults(GROUPS, options);
+    assert.deepEqual(calls, []);
+    first.command.run();
+    assert.deepEqual(calls, ["provider:sites:A"]);
+  });
+
+  it("returns no rows when no provider answered", () => {
+    const { options } = harness();
+    assert.deepEqual(paletteProviderResults([], options), []);
+  });
+
+  it("merges after the feature results and before the place search row", () => {
+    const { options } = harness();
+    const roads = layer("m", "Maple roads", [point({ name: "Kilby Avenue" }, "x")]);
+    const results = [
+      ...paletteLayerResults([roads], "kilby", options),
+      ...palettePlaceResult("kilby", options),
+      ...paletteFeatureResults([roads], "kilby", options),
+      ...paletteProviderResults(GROUPS, options),
+    ];
+    assert.deepEqual(
+      mergePaletteResults([], results, []).map((c) => c.title),
+      ["Kilby Avenue", "Kilby A", "Kilby B", "Kilby W1", "Search places for “kilby”"],
+    );
+  });
+
+  it("keeps a matching command the default Enter target ahead of provider rows", () => {
+    const { options } = harness();
+    const matching: Command = { id: "kilby", title: "Kilby command", group: "Cmds", run: () => {} };
+    const merged = mergePaletteResults(
+      rankCommands([matching], "kilby"),
+      paletteProviderResults(GROUPS, options),
+      [],
+    );
+    assert.equal(merged[0].title, "Kilby command");
   });
 });
 

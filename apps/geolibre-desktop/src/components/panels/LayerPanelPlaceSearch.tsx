@@ -26,7 +26,6 @@ import {
 } from "@geolibre/core";
 import type { MapEngine } from "@geolibre/map";
 import {
-  type GeoLibreSearchProvider,
   type GeoLibreSearchResult,
   getSearchProvidersSnapshot,
   subscribeSearchProviders,
@@ -44,7 +43,6 @@ import {
   X,
 } from "lucide-react";
 import { formatLatLon, parseLatLon } from "../../lib/coordinates";
-import { POINT_RESULT_ZOOM } from "../../lib/geocode-camera";
 import { parseGridReference } from "../../lib/grid-reference";
 import { type H3CellMatch, parseH3Cell } from "../../lib/h3-search";
 import { type SearchProviderGroup, querySearchProviders } from "../../lib/search-providers";
@@ -56,7 +54,11 @@ import {
   type OwnedSelection,
   searchLayerFeatures,
 } from "../../lib/feature-search";
-import { flyToGeocodeMatch, selectFeatureMatch } from "../../lib/search-actions";
+import {
+  flyToGeocodeMatch,
+  pickProviderResult,
+  selectFeatureMatch,
+} from "../../lib/search-actions";
 import { StructuredLocatorSearchPopover } from "./StructuredLocatorSearchPopover";
 
 interface LayerPanelPlaceSearchProps {
@@ -100,27 +102,6 @@ type SearchRow =
   | { kind: "h3"; match: GeocodeMatch; cell: H3CellMatch }
   | { kind: "feature"; match: FeatureSearchMatch }
   | { kind: "provider"; providerId: string; result: GeoLibreSearchResult };
-
-/**
- * Move the camera onto a point. The globe keeps its instant placement: its
- * animated camera path differs in flat scene modes, and search previously used
- * the store's applyView path rather than a flight there.
- */
-function moveToPoint(engine: MapEngine, center: [number, number], zoom?: number): void {
-  // eslint-disable-next-line local/no-renderer-kind-checks -- the Cesium camera's flight path, not a capability, is why the globe jumps instead
-  if (engine.kind === "cesium") {
-    const store = useAppStore.getState();
-    store.setMapView({
-      center,
-      zoom: zoom ?? Math.max(store.mapView.zoom, POINT_RESULT_ZOOM),
-    });
-  } else {
-    engine.flyTo({
-      center,
-      zoom: zoom ?? Math.max(engine.readView().zoom, POINT_RESULT_ZOOM),
-    });
-  }
-}
 
 /**
  * A compact "Search places" geocoder input pinned to the bottom of the Layers
@@ -563,24 +544,14 @@ export function LayerPanelPlaceSearch({
       if (row.kind === "provider") {
         const { result } = row;
         if (engine) {
-          const center: [number, number] = [result.lng, result.lat];
           searchDisposeRef.current = engine.showSearchResult({
             type: "Point",
-            coordinates: center,
+            coordinates: [result.lng, result.lat],
           });
-          if (result.bbox) engine.fitBounds(result.bbox);
-          else moveToPoint(engine, center, result.zoom);
         }
-        // Look the provider up again: it may have been unregistered (its plugin
-        // deactivated) between the query and the click, and then has no say.
-        const current = getSearchProvidersSnapshot().providers.find(
-          (provider: GeoLibreSearchProvider) => provider.id === row.providerId,
-        );
-        try {
-          current?.onSelect?.(result);
-        } catch (error) {
-          console.warn(`Search provider '${row.providerId}' threw in onSelect.`, error);
-        }
+        // Frame it, then tell the provider (looked up again by id: its plugin
+        // may have been deactivated since the query).
+        pickProviderResult(engine, row.providerId, result);
         settle(result.label);
         return;
       }

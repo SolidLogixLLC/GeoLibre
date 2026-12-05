@@ -2,7 +2,8 @@
  * The command palette's search results beyond commands: the layers whose names
  * match the query, the features whose attribute values do (through the same
  * capped scan as the Layers panel search box, `feature-search.ts`), and a last
- * "Search places" row that geocodes the query only when it is picked.
+ * "Search places" row that geocodes the query only when it is picked. Plugin
+ * search providers add result groups of their own between the two.
  *
  * Each result is a {@link RankedCommand}, so the palette lists, ranks and runs
  * it the same way as a command. Kept out of the React component so the
@@ -10,6 +11,7 @@
  */
 
 import type { GeoLibreLayer, LayerGroup } from "@geolibre/core";
+import type { GeoLibreSearchResult } from "@geolibre/plugins";
 import type { LucideIcon } from "lucide-react";
 import type { Command, CommandRank, RankedCommand } from "./commands";
 import { sortRanked } from "./commands";
@@ -19,6 +21,7 @@ import {
   searchLayerFeatures,
 } from "./feature-search";
 import { groupRankedCommands } from "./palette-rows";
+import type { SearchProviderGroup } from "./search-providers";
 
 /** Layers listed at most, so a broad query cannot push everything else away. */
 export const MAX_LAYER_RESULTS = 8;
@@ -34,6 +37,8 @@ export interface PaletteSearchActions {
   openFeature: (match: FeatureSearchMatch) => void;
   /** Geocode the query and move the map to the closest match. */
   searchPlace: (query: string) => void;
+  /** Frame a plugin search provider's result and tell the provider. */
+  openProviderResult: (providerId: string, result: GeoLibreSearchResult) => void;
 }
 
 /** The translated labels the results carry. */
@@ -53,6 +58,7 @@ export interface PaletteSearchIcons {
   layer?: LucideIcon;
   feature?: LucideIcon;
   place?: LucideIcon;
+  provider?: LucideIcon;
 }
 
 export interface PaletteSearchOptions {
@@ -146,6 +152,44 @@ export function paletteFeatureResults(
 }
 
 /**
+ * The results plugin search providers returned, one palette group per provider
+ * (titled with the provider's title) and one row per result, in the providers'
+ * own order. A row's title is the result's label and its detail the result's
+ * `detail`. Every row ranks 2, like a feature match, so a command that matches
+ * as well stays the default Enter target. A provider that repeats a result id
+ * is listed once: the palette keys its rows by id.
+ *
+ * @param groups - The groups `querySearchProviders` returned for the query.
+ * @param options - The action and icon for the rows.
+ * @returns The rows, none when no provider answered.
+ */
+export function paletteProviderResults(
+  groups: readonly SearchProviderGroup[],
+  options: Pick<PaletteSearchOptions, "actions" | "icons">,
+): RankedCommand[] {
+  return groups.flatMap((group) => {
+    const seen = new Set<string>();
+    return group.results.flatMap((result): RankedCommand[] => {
+      if (seen.has(result.id)) return [];
+      seen.add(result.id);
+      return [
+        {
+          rank: 2,
+          command: {
+            id: `palette-provider:${group.providerId}:${result.id}`,
+            title: result.label,
+            detail: result.detail,
+            group: group.title,
+            icon: options.icons?.provider,
+            run: () => options.actions.openProviderResult(group.providerId, result),
+          },
+        },
+      ];
+    });
+  });
+}
+
+/**
  * Carry feature results over to a query the scan has not run for yet: keep the
  * rows whose value still contains the query and rank them against it.
  *
@@ -215,7 +259,7 @@ export function palettePlaceResult(
  * starts with the query.
  *
  * @param commands - The fixed commands matched against the query.
- * @param results - The layer, feature and place results.
+ * @param results - The layer, feature, plugin provider and place results.
  * @param tools - The per-tool entries matched against the query.
  * @returns The commands to list, ranked and grouped.
  */

@@ -1,3 +1,4 @@
+import type { GeoLibreSearchProvider } from "@geolibre/plugins";
 import { Dialog, DialogContent, DialogTitle } from "@geolibre/ui";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Search } from "lucide-react";
@@ -7,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import type { PaletteSearch } from "../../hooks/toolbar/usePaletteSearch";
@@ -49,10 +51,20 @@ const NO_SCAN: { query: string; version: number; results: RankedCommand[] } = {
   results: NO_RESULTS,
 };
 
+const NO_PROVIDERS: readonly GeoLibreSearchProvider[] = [];
+const NO_PROVIDER_SCAN: {
+  query: string;
+  providers: readonly GeoLibreSearchProvider[];
+  results: RankedCommand[];
+} = { query: "", providers: NO_PROVIDERS, results: NO_RESULTS };
+const noProviders = () => NO_PROVIDERS;
+const neverChanges = () => () => {};
+
 /**
- * Pause in typing before the attribute scan runs. The scan is capped (see
+ * Pause in typing before the attribute scan and the plugin providers run. The scan is capped (see
  * `feature-search.ts`) but not free, so it waits like the Layers panel search
- * box's local scan does rather than running on every keystroke.
+ * box's local scan does rather than running on every keystroke. A provider may
+ * be a network call, so it waits too.
  */
 const DEFERRED_SEARCH_MS = 120;
 
@@ -64,8 +76,10 @@ const DEFERRED_SEARCH_MS = 120;
  * With the per-tool entries a broad query can match a thousand commands, so
  * the list is virtualized: only the rows in and around the viewport mount.
  *
- * With `search`, a query also lists the layers and features it matches and a
- * last "Search places" row, ranked on the same scale as the commands.
+ * With `search`, a query also lists the layers and features it matches, the
+ * results of any plugin search providers (the ones the Layers panel's search
+ * box lists) and a last "Search places" row, ranked on the same scale as the
+ * commands.
  */
 export function CommandPalette({
   open,
@@ -116,18 +130,58 @@ export function CommandPalette({
     return () => clearTimeout(handle);
   }, [search, query, dataVersion]);
 
+  // Plugin search providers, followed through a store subscription so one that
+  // registers or unregisters while the palette is open is picked up. Their
+  // answer lands after the same pause as the scan, under an AbortController a
+  // newer keystroke aborts. Rows are kept only for the exact query and provider
+  // list they answered: a provider's results can match on more than the label,
+  // so they cannot be refined to a longer query the way feature rows are, and a
+  // row on screen is therefore always one the provider offered for what is typed.
+  const providerSearch = search?.providers;
+  const providers = useSyncExternalStore(
+    providerSearch?.subscribe ?? neverChanges,
+    providerSearch?.snapshot ?? noProviders,
+  );
+  const [providerScan, setProviderScan] = useState(NO_PROVIDER_SCAN);
+  useEffect(() => {
+    const trimmed = query.trim();
+    // Nothing to ask: no provider work at all, and no rows left over.
+    if (!open || !providerSearch || providers.length === 0 || !trimmed) {
+      setProviderScan((previous) => (previous === NO_PROVIDER_SCAN ? previous : NO_PROVIDER_SCAN));
+      return;
+    }
+    const controller = new AbortController();
+    const handle = setTimeout(() => {
+      providerSearch.query(providers, trimmed, controller.signal).then(
+        (results) => {
+          if (controller.signal.aborted) return;
+          setProviderScan({ query: trimmed, providers, results });
+        },
+        () => {},
+      );
+    }, DEFERRED_SEARCH_MS);
+    return () => {
+      clearTimeout(handle);
+      controller.abort();
+    };
+  }, [open, providerSearch, providers, query]);
+
   const filtered = useMemo(() => {
     const trimmed = query.trim();
     if (!trimmed) return commands;
     const scanned = scan.version === dataVersion ? scan.results : NO_RESULTS;
     const features = scan.query === trimmed ? scanned : refineFeatureResults(scanned, trimmed);
+    const fromProviders =
+      providerScan.query === trimmed && providerScan.providers === providers
+        ? providerScan.results
+        : NO_RESULTS;
     return mergePaletteResults(
       rankCommands(commands, trimmed),
-      search ? [...search.instant(trimmed), ...features] : NO_RESULTS,
+      search ? [...search.instant(trimmed), ...features, ...fromProviders] : NO_RESULTS,
       rankCommands(searchOnlyCommands, trimmed),
     );
     // `dataVersion` also re-reads the layers `search.instant` matches by name.
-  }, [commands, searchOnlyCommands, search, scan, query, dataVersion]);
+  }, [commands, searchOnlyCommands, search, scan, providerScan, providers, query, dataVersion]);
   const activeCommand = filtered[activeIndex];
   const { rows, rowOfCommand } = useMemo(() => paletteRows(filtered), [filtered]);
 
