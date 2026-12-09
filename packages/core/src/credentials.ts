@@ -76,6 +76,15 @@ export interface CredentialRedactionResult {
   hasUnfingerprintableCredential: boolean;
   /** Number of individual credential-bearing fields removed or rewritten. */
   redactedCount: number;
+  /**
+   * Paths of plugin settings a plugin declared private
+   * (`projectStatePrivate`): the user's own content. They are removed from
+   * {@link project} like any other egress-bound plugin state, but they are
+   * not credentials, so they appear in none of {@link redactedPaths},
+   * {@link redactedFingerprints} or {@link redactedCount}. A local save puts
+   * them back with {@link withPrivatePluginSettings}.
+   */
+  privatePaths: string[];
 }
 
 /** Collector threaded through the redaction pass. */
@@ -427,6 +436,113 @@ export function publishableSettingsFor(id: string): readonly string[] | null | u
 }
 
 /**
+ * Private plugin settings declared at runtime by loaded plugin code (the
+ * plugin's `projectStatePrivate` field): top-level keys of the plugin's
+ * `getProjectState()` blob that hold the user's own content. Never filled from
+ * a project file. Each entry carries its own token so a disposer cannot remove
+ * a newer declaration for the same id.
+ */
+const runtimePrivatePluginSettings = new Map<
+  string,
+  { token: symbol; keys: readonly string[] }
+>();
+
+/**
+ * Declare top-level keys of a plugin's settings blob private: the user's own
+ * content, kept in a local save but dropped from every egress (share, server
+ * save, embed, collaboration snapshot, HTML export). Unlike a publishable
+ * declaration this cannot widen what leaves the machine, so no setting gates
+ * it. A key that is both publishable and private is private.
+ *
+ * @param id Plugin id.
+ * @param keys The top-level keys of the plugin's settings blob to treat as private.
+ * @returns A function that removes this declaration.
+ */
+export function registerPrivatePluginSettings(id: string, keys: readonly string[]): () => void {
+  const token = Symbol(id);
+  runtimePrivatePluginSettings.set(id, { token, keys: [...keys] });
+  return () => {
+    if (runtimePrivatePluginSettings.get(id)?.token === token) {
+      runtimePrivatePluginSettings.delete(id);
+    }
+  };
+}
+
+/**
+ * Look up the private settings keys a plugin declared.
+ *
+ * @param id Plugin id.
+ * @returns The declared keys, or `undefined` when the plugin declared none.
+ */
+export function privateSettingsFor(id: string): readonly string[] | undefined {
+  return runtimePrivatePluginSettings.get(id)?.keys;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Split a plugin's settings blob into its private keys and the rest.
+ *
+ * @returns The blob without private keys, and the private keys present in it.
+ *   A blob that is not a plain object, or a plugin with no private keys, comes
+ *   back unchanged with an empty private list.
+ */
+function splitPrivateSettings(
+  id: string,
+  value: unknown,
+): { rest: unknown; privateKeys: string[] } {
+  const declared = privateSettingsFor(id);
+  if (!declared || declared.length === 0 || !isPlainRecord(value)) {
+    return { rest: value, privateKeys: [] };
+  }
+  const privateKeys = Object.keys(value).filter((key) => declared.includes(key));
+  if (privateKeys.length === 0) return { rest: value, privateKeys };
+  const rest: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (!privateKeys.includes(key)) rest[key] = item;
+  }
+  return { rest, privateKeys };
+}
+
+/**
+ * Put a project's private plugin settings back into a redacted copy of it.
+ *
+ * {@link redactProjectCredentials} removes private keys so every egress drops
+ * them. A local save that writes the redacted project (the user chose to
+ * strip credentials) still owes the user their own content, so it calls this
+ * with the redacted project and the unredacted one it came from. Only keys
+ * the plugin declared private are restored, and nothing else of the source:
+ * every stripped credential stays stripped. Never call this on an egress path.
+ *
+ * @param redacted The result of {@link redactProjectCredentials}.
+ * @param source The project that was redacted.
+ * @returns A copy of `redacted` with the private keys restored (the restored
+ *   values are shared with `source`), or `redacted` itself when there is
+ *   nothing to restore.
+ */
+export function withPrivatePluginSettings(
+  redacted: GeoLibreProject,
+  source: GeoLibreProject,
+): GeoLibreProject {
+  const sourceSettings = source.plugins?.settings;
+  if (!sourceSettings || !redacted.plugins) return redacted;
+  let settings: Record<string, unknown> | undefined;
+  for (const [id, value] of Object.entries(sourceSettings)) {
+    const { privateKeys } = splitPrivateSettings(id, value);
+    if (privateKeys.length === 0) continue;
+    settings ??= { ...redacted.plugins.settings };
+    const kept = settings[id];
+    const restored: Record<string, unknown> = isPlainRecord(kept) ? { ...kept } : {};
+    for (const key of privateKeys) restored[key] = (value as Record<string, unknown>)[key];
+    settings[id] = restored;
+  }
+  if (!settings) return redacted;
+  return { ...redacted, plugins: { ...redacted.plugins, settings } };
+}
+
+/**
  * Return a detached project safe for any external egress.
  *
  * Environment variables and geocoder keys are always removed. Layer
@@ -583,6 +699,7 @@ export function redactProjectCredentials(project: GeoLibreProject): CredentialRe
   });
 
   let plugins = project.plugins;
+  const privatePaths: string[] = [];
   if (plugins) {
     const manifestUrls = plugins.manifestUrls.map((url, index) => {
       const redacted = redactUrlCredentials(url);
@@ -594,7 +711,14 @@ export function redactProjectCredentials(project: GeoLibreProject): CredentialRe
     const settings = plugins.settings ?? {};
     const kept: Record<string, unknown> = {};
     const dropped: Record<string, unknown> = {};
-    for (const [id, value] of Object.entries(settings)) {
+    for (const [id, declaredValue] of Object.entries(settings)) {
+      // Private keys leave the project like any dropped plugin state, but they
+      // are the user's own content: reported apart, never counted as credentials.
+      const { rest: value, privateKeys } = splitPrivateSettings(id, declaredValue);
+      for (const key of privateKeys) privatePaths.push(`plugins.settings.${id}.${key}`);
+      if (privateKeys.length > 0 && Object.keys(value as Record<string, unknown>).length === 0) {
+        continue;
+      }
       const allowed = publishableSettingsFor(id);
       if (allowed === undefined) {
         dropped[id] = value;
@@ -656,6 +780,7 @@ export function redactProjectCredentials(project: GeoLibreProject): CredentialRe
     redactedFingerprints: [...new Set(accumulator.fingerprints)],
     hasUnfingerprintableCredential: accumulator.unfingerprintable,
     redactedCount: accumulator.count,
+    privatePaths,
   };
 }
 

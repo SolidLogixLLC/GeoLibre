@@ -1,3 +1,9 @@
+import {
+  withPrivatePluginSettings,
+  type CredentialRedactionResult,
+  type GeoLibreProject,
+} from "@geolibre/core";
+
 /** How credentials should be handled when the current project is saved. */
 export type CredentialSaveChoice = "strip" | "keep";
 
@@ -164,4 +170,25 @@ export function reusableCredentialChoice(
   return risk.fingerprints.every((fingerprint) => covered.has(fingerprint))
     ? remembered.credentials
     : undefined;
+}
+
+/**
+ * The project a local Save writes once credentials were checked.
+ *
+ * Keep writes the whole project. Strip writes the redacted one, with the
+ * plugin settings the plugin declared private put back: they are the user's own
+ * content, so stripping credentials must not silently lose them. Local Save
+ * only: every egress writes `redacted.project` as is, which leaves them out.
+ *
+ * @param choice - The answer to the credential prompt (Keep when none was asked).
+ * @param source - The project that was redacted.
+ * @param redacted - The redaction result for `source`.
+ * @returns The project to serialize into the local file.
+ */
+export function projectForLocalSave(
+  choice: CredentialSaveChoice,
+  source: GeoLibreProject,
+  redacted: Pick<CredentialRedactionResult, "project">,
+): GeoLibreProject {
+  return choice === "strip" ? withPrivatePluginSettings(redacted.project, source) : source;
 }

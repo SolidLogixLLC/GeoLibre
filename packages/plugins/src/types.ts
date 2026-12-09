@@ -2276,6 +2276,23 @@ export interface GeoLibrePlugin {
    */
   projectStatePublishable?: boolean | readonly string[];
   /**
+   * Declares top-level keys of the plugin's `getProjectState()` blob as
+   * private: the user's own content (imported data, notes), not credentials.
+   *
+   * A private key is kept in a local save without the "strip credentials"
+   * prompt counting it, and stays in the file when the user strips real
+   * credentials elsewhere in the project. It is dropped from every egress
+   * exactly like other plugin state: shares, server saves, embeds,
+   * collaboration snapshots and HTML exports. A key that is both listed here
+   * and in `projectStatePublishable` is private.
+   *
+   * Do not list a key whose value can hold a secret: the host does not sweep
+   * private keys for credentials in a local save. The declaration comes from
+   * the loaded plugin code, never from a project file, and needs no setting
+   * because it can only keep data out of shared copies.
+   */
+  projectStatePrivate?: readonly string[];
+  /**
    * Set when the plugin's project state is project *data* rather than a
    * preference (e.g. point labels): every project load then calls
    * `applyProjectState`, with `undefined` when the file has no state for the

@@ -295,13 +295,16 @@ export {
   MAX_REDACT_DEPTH,
   PROJECT_CREDENTIAL_FIELDS,
   PUBLISHABLE_PLUGIN_SETTINGS,
+  privateSettingsFor,
   publishableSettingsFor,
+  registerPrivatePluginSettings,
   registerPublishablePluginSettings,
   redactConfigurationCredentials,
   redactCredentials,
   redactProjectCredentials,
   redactUrlCredentials,
   setRegistryPublishableSettings,
+  withPrivatePluginSettings,
   type CredentialRedactionResult,
 } from "./credentials";
 export { excludeHiddenFieldsFromGeojson, excludeHiddenFieldsFromProject } from "./visibility";

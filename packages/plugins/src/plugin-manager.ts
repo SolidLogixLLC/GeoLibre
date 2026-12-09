@@ -14,7 +14,7 @@ import { unregisterMenuContributionsByOwner } from "./menu-contribution-registry
 import { unregisterRightPanelsByOwner } from "./right-panel-registry";
 import { unregisterToolbarMenusByOwner } from "./toolbar-menu-registry";
 import { unregisterSearchProvidersByOwner } from "./search-provider-registry";
-import { registerPublishablePluginSettings } from "@geolibre/core";
+import { registerPrivatePluginSettings, registerPublishablePluginSettings } from "@geolibre/core";
 import type { MapRendererKind, ProjectPluginState } from "@geolibre/core";
 import type { IControl } from "maplibre-gl";
 import type {
@@ -56,6 +56,9 @@ export class PluginManager {
   // Runtime declarations of publishable project state, by plugin id. Held only
   // while the injected policy allows them.
   private publishableDisposers = new Map<string, () => void>();
+  // Runtime declarations of private project state, by plugin id. Not gated by
+  // the publishable policy: a private key can only keep data out of shared copies.
+  private privateDisposers = new Map<string, () => void>();
   // Real implementations of lazily registered plugins, once loaded: the lazy stub
   // carries only metadata, so its `projectStatePublishable` is read from here.
   private loadedImplementations = new Map<string, GeoLibrePlugin>();
@@ -77,7 +80,20 @@ export class PluginManager {
     for (const plugin of this.plugins.values()) this.syncPublishableDeclaration(plugin);
   }
 
+  private syncPrivateDeclaration(plugin: GeoLibrePlugin): void {
+    this.privateDisposers.get(plugin.id)?.();
+    this.privateDisposers.delete(plugin.id);
+    const declared =
+      this.loadedImplementations.get(plugin.id)?.projectStatePrivate ?? plugin.projectStatePrivate;
+    if (!Array.isArray(declared)) return;
+    const keys = declared.filter((key): key is string => typeof key === "string");
+    if (keys.length > 0) {
+      this.privateDisposers.set(plugin.id, registerPrivatePluginSettings(plugin.id, keys));
+    }
+  }
+
   private syncPublishableDeclaration(plugin: GeoLibrePlugin): void {
+    this.syncPrivateDeclaration(plugin);
     this.publishableDisposers.get(plugin.id)?.();
     this.publishableDisposers.delete(plugin.id);
     if (!this.isPublishableDeclarationAllowed()) return;
@@ -374,6 +390,8 @@ export class PluginManager {
     this.clearUrlParameters(id, app);
     this.publishableDisposers.get(id)?.();
     this.publishableDisposers.delete(id);
+    this.privateDisposers.get(id)?.();
+    this.privateDisposers.delete(id);
     this.plugins.delete(id);
     this.lazyPlugins.delete(id);
     this.loadedImplementations.delete(id);

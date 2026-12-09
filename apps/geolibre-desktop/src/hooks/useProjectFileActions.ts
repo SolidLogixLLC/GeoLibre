@@ -107,6 +107,7 @@ import { recordExplicitProjectSave } from "../lib/project-history-session";
 import {
   canSaveVectorFileReferences,
   durableVectorDataChoice,
+  projectForLocalSave,
   rememberProjectSaveChoices,
   reusableCredentialChoice,
   reusableVectorDataChoice,
@@ -2445,7 +2446,7 @@ export function useProjectFileActions(mapControllerRef: MapControllerRef) {
               : remembered.keptCredentialFingerprints,
         },
       );
-      contentToSave = serializeForSave(choice === "strip" ? redacted.project : projectToEgress);
+      contentToSave = serializeForSave(projectForLocalSave(choice, projectToEgress, redacted));
     } else {
       contentToSave = serializeForSave(projectToEgress);
     }

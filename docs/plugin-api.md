@@ -63,6 +63,9 @@ export interface GeoLibrePlugin {
   // redaction; a list keeps only those top-level keys. See "Plugin project
   // settings" below.
   projectStatePublishable?: boolean | readonly string[];
+  // Top-level keys of the blob that are the user's own content: kept in a local
+  // save, dropped from shares. See "Plugin project settings" below.
+  projectStatePrivate?: readonly string[];
   /**
    * The plugin saves its own panel open/collapsed state through
    * getProjectState/applyProjectState, so the project-restore pass must not
@@ -2115,6 +2118,18 @@ upstream builds, and toggling it applies immediately to already-loaded
 plugins. The Python package mirrors the host's static allowlist
 (`PUBLISHABLE_PLUGIN_SETTINGS`) only; it does not see runtime declarations, so
 `geolibre.project` redaction still drops a plugin-declared blob.
+
+A plugin that keeps the user's own content in its project state (imported
+measurements, notes) can name those top-level keys in `projectStatePrivate`.
+They are not credentials: a local save keeps them without counting them in the
+"strip credentials" prompt, and choosing "strip" for real credentials elsewhere
+still writes them. Every egress (share, server save, embed, collaboration
+snapshot, HTML export) drops them exactly as it drops other plugin state. A key
+listed in both `projectStatePublishable` and `projectStatePrivate` is private.
+Private keys are not swept for credentials, so list only keys that cannot hold a
+secret. The declaration comes from the loaded plugin code, never from a project
+file, and needs no setting because it can only keep data out of shared copies.
+The Python package has no runtime plugin registry and is unaffected.
 
 A plugin whose `getProjectState()` result changes outside a toolbar toggle (the
 user adds data inside the plugin's own panel, for example) should call
