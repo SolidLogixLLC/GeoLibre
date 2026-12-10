@@ -109,3 +109,23 @@ describe("layer group section headers setting", () => {
     assert.equal(layout.layerGroupSections, DEFAULT_DESKTOP_LAYOUT_SETTINGS.layerGroupSections);
   });
 });
+
+// "Keep very large GeoJSON layers on the 2D map": the globe's size budget.
+describe("keep large GeoJSON on the 2D map setting", () => {
+  it("is on by default in this distribution", () => {
+    assert.equal(DEFAULT_DESKTOP_LAYOUT_SETTINGS.keepLargeGeoJsonOn2d, true);
+    assert.equal(normalizeDesktopSettings({ layout: {} }).layout.keepLargeGeoJsonOn2d, true);
+  });
+
+  it("keeps an explicit value across a load", () => {
+    const on = normalizeDesktopSettings({ layout: { keepLargeGeoJsonOn2d: true } }).layout;
+    assert.equal(on.keepLargeGeoJsonOn2d, true);
+    const off = normalizeDesktopSettings({ layout: { keepLargeGeoJsonOn2d: false } }).layout;
+    assert.equal(off.keepLargeGeoJsonOn2d, false);
+  });
+
+  it("rejects a non-boolean value from tampered storage", () => {
+    const layout = normalizeDesktopSettings({ layout: { keepLargeGeoJsonOn2d: "no" } }).layout;
+    assert.equal(layout.keepLargeGeoJsonOn2d, DEFAULT_DESKTOP_LAYOUT_SETTINGS.keepLargeGeoJsonOn2d);
+  });
+});

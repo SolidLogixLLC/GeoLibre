@@ -21,6 +21,7 @@ import {
 } from "@geolibre/core";
 import type { GeoLibreLayer, LayerGroup } from "@geolibre/core";
 import {
+  globeGeoJsonOverBudgetCount,
   isArcGISImageServiceLayer,
   isArcgisSupportedLayer,
   isCesiumSupportedLayerType,
@@ -63,6 +64,7 @@ import { useTouchUi } from "../../../hooks/useTouchUi";
 import { LayerActionsMenuItems, type LayerActionsMenuShared } from "./LayerActionsMenu";
 import { LayerActionsTouchSheet } from "./LayerActionsTouchSheet";
 import { LayerOpacitySlider } from "./LayerOpacitySlider";
+import { useDesktopSettingsStore } from "../../../hooks/useDesktopSettings";
 import { useCompactLayerList } from "./useCompactLayerList";
 
 interface LayerRowProps {
@@ -293,6 +295,12 @@ export function LayerRow({
   // Compact rows keep only the header line; the selected row (and any row
   // mid-rename or mid-edit) still shows its slider and actions.
   const [compactLayerList] = useCompactLayerList();
+  // Read so the row redraws when the size budget switches on or off; the budget
+  // itself is applied by `lib/globe-geojson-budget-setup`.
+  const keepLargeGeoJsonOn2d = useDesktopSettingsStore(
+    (s) => s.desktopSettings.layout.keepLargeGeoJsonOn2d,
+  );
+  const tooLargeForGlobe = keepLargeGeoJsonOn2d ? globeGeoJsonOverBudgetCount(layer) : null;
   const showDetails = !compactLayerList || selected || editing || geometryEditActive;
   return (
     <div
@@ -492,7 +500,11 @@ export function LayerRow({
             row rather than leaving the layer silently absent. */}
         {cesiumPrimary && !isCesiumSupportedLayerType(layer) && (
           <span
-            title={t("renderer.layerUnsupported")}
+            title={
+              tooLargeForGlobe === null
+                ? t("renderer.layerUnsupported")
+                : t("renderer.layerTooLargeForGlobe", { count: tooLargeForGlobe })
+            }
             className="shrink-0 rounded-sm bg-muted px-1 text-[10px] uppercase text-muted-foreground"
           >
             {t("mapGrid.only2d")}

@@ -41,6 +41,7 @@ import {
 import { needsRebuild } from "./cesium-layer-rebuild";
 import { resolvedRequestHeaders } from "./cesium-imagery-providers";
 import { CesiumLayerSyncEntries } from "./cesium-layer-sync-entries";
+import { onGlobeGeoJsonBudgetChange } from "./cesium-geojson-budget";
 export { type PMTilesRasterHeader, type CesiumLayerSyncDeps } from "./cesium-layer-sync-base";
 export { withoutGeoJsonCrs } from "./cesium-geojson-entities";
 export {
@@ -52,6 +53,7 @@ export {
   extractTimeFilterDate,
   CESIUM_SUPPORTED_LAYER_KINDS,
   isCesiumSupportedLayerType,
+  globeGeoJsonOverBudgetCount,
 } from "./cesium-layer-records";
 
 // The imagery colour solve is shared with the ArcGIS engine
@@ -457,6 +459,19 @@ export class CesiumLayerSync extends CesiumLayerSyncEntries {
   private unsubscribeEnvironment: (() => void) | null = null;
   private unwatchTerrain: (() => void) | null = null;
   private unwatchDuckDB: (() => void) | null = null;
+  private unwatchGeoJsonBudget: (() => void) | null = null;
+
+  /**
+   * Re-sync when the GeoJSON size budget changes: a layer the new budget lets
+   * through is converted, one it no longer lets through is torn down. No layer
+   * record changes, so the store-driven sync never sees it.
+   */
+  private watchGeoJsonBudget(): void {
+    if (this.unwatchGeoJsonBudget) return;
+    this.unwatchGeoJsonBudget = onGlobeGeoJsonBudgetChange(() => {
+      if (!this.destroyed) this.sync(this.lastStoreLayers);
+    });
+  }
 
   /**
    * Re-sync materialized DuckDB query layers when attribute edits or query
@@ -551,6 +566,7 @@ export class CesiumLayerSync extends CesiumLayerSyncEntries {
     this.watchEnvironment();
     this.watchTerrain();
     this.watchDuckDB();
+    this.watchGeoJsonBudget();
     for (const layer of layers) {
       if (Array.isArray(layer.timeFilter) && layer.timeFilter.length > 0) {
         const d = extractTimeFilterDate(layer.timeFilter);
@@ -694,6 +710,8 @@ export class CesiumLayerSync extends CesiumLayerSyncEntries {
     this.unwatchTerrain = null;
     this.unwatchDuckDB?.();
     this.unwatchDuckDB = null;
+    this.unwatchGeoJsonBudget?.();
+    this.unwatchGeoJsonBudget = null;
     this.removeDrapeLayer();
     this.drape?.destroy();
     this.drape = undefined;

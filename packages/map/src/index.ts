@@ -82,11 +82,17 @@ export { getPrimaryCesiumControlHost } from "./cesium-control-host";
 // `CesiumCanvas`'s dynamic import exists to keep it off.
 export type { CesiumWidgetControlLabels } from "./cesium-widget-controls";
 export {
+  globeGeoJsonOverBudgetCount,
   isCesiumSupportedLayerType,
   type CesiumPointCloudBridge,
   type CesiumPointCloudSnapshot,
   type CesiumPointCloudSummary,
 } from "./cesium-layer-sync";
+export {
+  DEFAULT_GLOBE_GEOJSON_BUDGET,
+  setGlobeGeoJsonBudget,
+  type GlobeGeoJsonBudget,
+} from "./cesium-geojson-budget";
 export type {
   PointCloudClassStyle,
   PointCloudClassStyleMap,

@@ -23,6 +23,7 @@ import {
   type SupportedLayerKinds,
 } from "./layer-kind";
 import { normalizePMTilesUrl } from "./pmtiles-layer";
+import { isOverGlobeGeoJsonBudget, overBudgetFeatureCount } from "./cesium-geojson-budget";
 
 /**
  * Whether a PMTiles/MBTiles layer describes a raster archive. Tile archives
@@ -454,8 +455,11 @@ export const CESIUM_SUPPORTED_LAYER_KINDS = Object.freeze({
  */
 export function isCesiumSupportedLayerType(layer: GeoLibreLayer): boolean {
   // Decided by the data whatever the kind: a CZML or KML document, or a
-  // FeatureCollection on a kind that takes the GeoJSON path.
-  if (isCzmlLayer(layer) || isCesiumKmlLayer(layer) || hasGeoJsonCollection(layer)) return true;
+  // FeatureCollection on a kind that takes the GeoJSON path. A collection over
+  // the size budget (`setGlobeGeoJsonBudget`) is too large to convert to
+  // entities and stays on the 2D map like a kind the globe cannot draw.
+  if (isCzmlLayer(layer) || isCesiumKmlLayer(layer)) return true;
+  if (hasGeoJsonCollection(layer)) return !isOverGlobeGeoJsonBudget(layer.geojson);
   const kind = classifyLayer(layer);
   // No globe renderer (vector files), or an unknown type: these stay in the 2D panes.
   if (hasLayerKindSupport(CESIUM_SUPPORTED_LAYER_KINDS, kind, "unsupported")) return false;
@@ -487,6 +491,16 @@ export function isCesiumSupportedLayerType(layer: GeoLibreLayer): boolean {
     case "deckgl-viz":
       return isGlobeDeckVizLayer(layer);
   }
+}
+
+/**
+ * The feature count of a layer whose GeoJSON is over the globe's size budget,
+ * or `null` when the layer is not held back for that reason. Lets the UI say
+ * why a layer is absent from the globe.
+ */
+export function globeGeoJsonOverBudgetCount(layer: GeoLibreLayer): number | null {
+  if (isCzmlLayer(layer) || isCesiumKmlLayer(layer) || !hasGeoJsonCollection(layer)) return null;
+  return overBudgetFeatureCount(layer.geojson);
 }
 
 /** Whether this layer can render on the globe now (kind supported + data ready). */

@@ -10,6 +10,7 @@ import { UpdateNotificationModal } from "./components/layout/UpdateNotificationM
 import { useDesktopSettingsPersistence } from "./hooks/useDesktopSettings";
 import { useEditOutboxRunner } from "./hooks/useEditOutboxRunner";
 import "./lib/s3-signer-setup";
+import "./lib/globe-geojson-budget-setup";
 import { useLayoutOptions } from "./hooks/useLayoutOptions";
 import { useMapCrsUrl } from "./hooks/useMapCrsUrl";
 import { useProjectUrlLoader } from "./hooks/useProjectUrlLoader";

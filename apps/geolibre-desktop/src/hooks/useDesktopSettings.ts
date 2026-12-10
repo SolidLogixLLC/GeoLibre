@@ -265,6 +265,14 @@ export interface DesktopLayoutSettings {
    */
   compactLayerList: boolean;
   /**
+   * Keep a GeoJSON layer too large for the 3D globe (over 5,000 features or
+   * 100,000 vertices) on the 2D map instead of converting it to globe entities,
+   * which can exhaust the renderer's memory. The layer stays in the project and
+   * its row is flagged "2D only". Off draws every layer on the globe whatever
+   * its size.
+   */
+  keepLargeGeoJsonOn2d: boolean;
+  /**
    * Render a layer group's header as a section divider (no card border,
    * radius or background tint) instead of a card. Layer rows are unaffected.
    */
@@ -348,6 +356,8 @@ export const DEFAULT_DESKTOP_LAYOUT_SETTINGS: DesktopLayoutSettings = {
   commentsPanelVisible: true,
   // Default on in this distribution; upstream defaults it to false.
   compactLayerList: true,
+  // Default on in this distribution; upstream draws every layer on the globe.
+  keepLargeGeoJsonOn2d: true,
   // Default on in this distribution; upstream defaults it to false.
   layerGroupSections: true,
   layerPanelVisible: true,
@@ -702,6 +712,10 @@ function normalizeDesktopLayoutSettings(layout: unknown): DesktopLayoutSettings 
       typeof candidate.compactLayerList === "boolean"
         ? candidate.compactLayerList
         : DEFAULT_DESKTOP_LAYOUT_SETTINGS.compactLayerList,
+    keepLargeGeoJsonOn2d:
+      typeof candidate.keepLargeGeoJsonOn2d === "boolean"
+        ? candidate.keepLargeGeoJsonOn2d
+        : DEFAULT_DESKTOP_LAYOUT_SETTINGS.keepLargeGeoJsonOn2d,
     layerGroupSections:
       typeof candidate.layerGroupSections === "boolean"
         ? candidate.layerGroupSections
