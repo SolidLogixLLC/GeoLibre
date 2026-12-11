@@ -543,6 +543,35 @@ export function withPrivatePluginSettings(
 }
 
 /**
+ * Remove every plugin's private settings keys from a project.
+ *
+ * Used for project templates: a template is a starting point for other
+ * projects, so it never carries a plugin's private state (the user's own
+ * content). A plugin entry left with no keys is dropped, as redaction does.
+ * Never call this on a local save (which keeps private keys); egress paths do
+ * not need it because {@link redactProjectCredentials} already drops them. A
+ * plugin that is not loaded declares nothing, so its settings are kept.
+ *
+ * @param project The project to clean. It is not mutated.
+ * @returns A copy without the declared private keys, or `project` itself when
+ *   none of its plugin settings is private.
+ */
+export function withoutPrivatePluginSettings(project: GeoLibreProject): GeoLibreProject {
+  const sourceSettings = project.plugins?.settings;
+  if (!project.plugins || !sourceSettings) return project;
+  let settings: Record<string, unknown> | undefined;
+  for (const [id, value] of Object.entries(sourceSettings)) {
+    const { rest, privateKeys } = splitPrivateSettings(id, value);
+    if (privateKeys.length === 0) continue;
+    settings ??= { ...sourceSettings };
+    if (Object.keys(rest as Record<string, unknown>).length === 0) delete settings[id];
+    else settings[id] = rest;
+  }
+  if (!settings) return project;
+  return { ...project, plugins: { ...project.plugins, settings } };
+}
+
+/**
  * Return a detached project safe for any external egress.
  *
  * Environment variables and geocoder keys are always removed. Layer

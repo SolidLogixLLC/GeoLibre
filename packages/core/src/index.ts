@@ -305,6 +305,7 @@ export {
   redactUrlCredentials,
   setRegistryPublishableSettings,
   withPrivatePluginSettings,
+  withoutPrivatePluginSettings,
   type CredentialRedactionResult,
 } from "./credentials";
 export { excludeHiddenFieldsFromGeojson, excludeHiddenFieldsFromProject } from "./visibility";

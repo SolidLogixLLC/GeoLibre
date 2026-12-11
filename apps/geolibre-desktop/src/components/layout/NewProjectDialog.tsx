@@ -10,6 +10,7 @@ import {
   PROTOMAPS_BASEMAPS,
   REGIONAL_BASEMAPS,
   useAppStore,
+  withoutPrivatePluginSettings,
   type MapViewState,
 } from "@geolibre/core";
 import { PROTOMAPS_FLAVORS, type ProtomapsFlavor } from "@geolibre/map";
@@ -304,7 +305,11 @@ export function NewProjectDialog({
     templateName: string,
   ) => {
     if (!confirmDiscardAttributeDrafts()) return;
-    const copy = detachProjectCopy(templateProject, { nameSuffix: "" });
+    // A template saved before templates dropped plugin private state may still
+    // hold it; a new project never receives it.
+    const copy = withoutPrivatePluginSettings(
+      detachProjectCopy(templateProject, { nameSuffix: "" }),
+    );
     const finalName =
       projectName.trim() !== DEFAULT_PROJECT_NAME && projectName.trim() !== ""
         ? projectName.trim()

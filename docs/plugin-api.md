@@ -2159,7 +2159,9 @@ measurements, notes) can name those top-level keys in `projectStatePrivate`.
 They are not credentials: a local save keeps them without counting them in the
 "strip credentials" prompt, and choosing "strip" for real credentials elsewhere
 still writes them. Every egress (share, server save, embed, collaboration
-snapshot, HTML export) drops them exactly as it drops other plugin state. A key
+snapshot, HTML export) drops them exactly as it drops other plugin state. Project
+templates leave them out too, and a project made from a template never receives
+them. A key
 listed in both `projectStatePublishable` and `projectStatePrivate` is private.
 Private keys are not swept for credentials, so list only keys that cannot hold a
 secret. The declaration comes from the loaded plugin code, never from a project

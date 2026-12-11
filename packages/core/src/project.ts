@@ -3,7 +3,7 @@ import { normalizeArcgisWkid } from "./arcgis-projection";
 import { normalizeMapCrs } from "./map-crs";
 import { normalizeCesiumBasemap } from "./cesium-imagery";
 import { parseCesiumIonAssetId } from "./cesium-ion";
-import { redactUrlCredentials } from "./credentials";
+import { redactUrlCredentials, withoutPrivatePluginSettings } from "./credentials";
 import { isFetchedGeoJson } from "./remote-geojson";
 import { normalizeStoryChapterDurationSeconds } from "./storymap-duration";
 import { v4 as uuidv4 } from "uuid";
@@ -2821,13 +2821,13 @@ export function detachProjectCopy(
 /**
  * Create a template snapshot of a project. Optionally strips data layers while
  * keeping basemap, layer groups, styles, legend config, preferences, widgets, and
- * print layout.
+ * print layout. Drops plugin private state (the user's own content).
  */
 export function createProjectTemplate(
   project: GeoLibreProject,
   options: { name?: string; stripDataLayers?: boolean } = {},
 ): GeoLibreProject {
-  const detached = detachProjectCopy(project, { nameSuffix: "" });
+  const detached = withoutPrivatePluginSettings(detachProjectCopy(project, { nameSuffix: "" }));
   const name = options.name?.trim() || detached.name;
   const stripDataLayers = options.stripDataLayers !== false;
 
