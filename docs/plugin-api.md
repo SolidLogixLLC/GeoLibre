@@ -1598,6 +1598,38 @@ app.openControlPanel?.("measure", { collapsed: true, distanceUnit: "feet", areaU
 Panel visibility and these options are session UI state and are not saved with
 the project.
 
+## Print layout
+
+`openPrintLayout?(prefill?)` opens Project > Print Layout, as its menu item does,
+and sets title-block and footer fields in it. It also works when the dialog is
+already open. It returns `true` once the composer is open. It returns `false`,
+changing nothing, when the deployment or UI profile does not offer the print
+layout: it uses the same capability, privilege and UI-profile gates as the
+`project.print-layout` command-palette entry, and it returns `false` when no
+toolbar is mounted.
+
+The prefill accepts only these fields; an unknown field, a value of the wrong
+type or a text over 1,000 characters throws `TypeError` before anything changes:
+
+- `title`, `subtitle`, `footerText` (strings, kept exactly as given)
+- `showTitle`, `showSubtitle`, `showFooter` (booleans)
+
+The fields become the project's print layout, as an edit in the dialog does:
+they replace what was there, mark the project changed, and are saved with it.
+Fields not given are left as they are. This is separate from the `print` control
+panel above, which is the scripting API's Print control.
+
+```ts
+const opened = app.openPrintLayout?.({
+  title: "Site vicinity",
+  subtitle: "Pin 37.66900, -122.08000",
+  footerText: "Screening figure, not for design",
+  showTitle: true,
+  showSubtitle: true,
+  showFooter: true,
+});
+```
+
 ## Right sidebar panels
 
 A plugin can register a native right-sidebar panel that docks beside the built-in Style panel and behaves like a first-class part of the workspace, instead of emulating one with a fixed overlay. The host renders the panel chrome (a header with collapse and close buttons, a collapsible rail, and a resize handle); the plugin owns only the body.

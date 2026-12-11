@@ -12,7 +12,7 @@ import {
 import { openPlanetaryComputerPanel } from "@geolibre/plugins/maplibre-planetary-computer";
 import { Button, cn } from "@geolibre/ui";
 import { Map, Moon, Sun } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConsentGatedActions } from "../../hooks/useConsentGatedActions";
 import type { CollaborationApi } from "../../hooks/useCollaboration";
@@ -37,6 +37,7 @@ import { useDeploymentPolicyRevision } from "../../hooks/useDeploymentPolicy";
 import { IS_MAS_BUILD } from "../../lib/build-flags";
 import { googleEarthUrl, googleMapsUrl } from "../../lib/external-map-links";
 import { isMobile } from "../../lib/is-mobile";
+import { isPrintLayoutOffered, setPrintLayoutOpener } from "../../lib/print-layout-request";
 import { resolveShareHost } from "../../lib/share-geolibre";
 import { isTauri } from "../../lib/tauri-io";
 import { MENU_MANAGED_PLUGIN_IDS, isMenuVisible, isPluginVisible } from "../../lib/ui-profile";
@@ -271,6 +272,27 @@ export function TopToolbar({
       (mobileShell && activeMobileTab === "more"),
     openNetworkTool: consent.openNetworkTool,
   });
+
+  // Let a plugin open Project > Print Layout (`openPrintLayout`) behind the same
+  // gates as its palette entry. The gate inputs are read through a ref so the
+  // opener is registered once per mount, not on every render.
+  // The user agent is fixed for the session, as in usePaletteCommands.
+  const mobile = useMemo(() => isMobile(), []);
+  const printLayoutGateRef = useRef({ allowedCommands, uiProfile, mobile });
+  useEffect(() => {
+    printLayoutGateRef.current = { allowedCommands, uiProfile, mobile };
+  });
+  const { setPrintLayoutOpen } = dialogs;
+  useEffect(
+    () =>
+      setPrintLayoutOpener(() => {
+        const gate = printLayoutGateRef.current;
+        if (!isPrintLayoutOffered(gate.allowedCommands, gate.uiProfile, gate.mobile)) return false;
+        setPrintLayoutOpen(true);
+        return true;
+      }),
+    [setPrintLayoutOpen],
+  );
 
   const toolbarButtonSize = compact ? "icon" : "sm";
   const toolbarButtonClass = compact ? "h-8 w-8 shrink-0" : "shrink-0";

@@ -44,6 +44,16 @@ export interface GeoLibreMapCrs {
 /** Built-in panels shared by plugins and the scripting API. */
 export type GeoLibreControlPanelId = "bookmark" | "search" | "measure" | "minimap" | "print";
 
+/** Title-block and footer fields a plugin may prefill in Project > Print Layout. Fork-only. */
+export interface GeoLibrePrintLayoutPrefill {
+  title?: string;
+  subtitle?: string;
+  footerText?: string;
+  showTitle?: boolean;
+  showSubtitle?: boolean;
+  showFooter?: boolean;
+}
+
 /** Options for the host's overview map. */
 export interface GeoLibreMinimapOptions {
   /** Zoom relative to the main map; negative values show more context. Default -4. */
@@ -1561,6 +1571,14 @@ export interface GeoLibreAppAPI {
   closeControlPanel?: (id: GeoLibreControlPanelId) => void;
   /** Read the built-in panel's menu visibility state. Optional on older hosts. */
   isControlPanelVisible?: (id: GeoLibreControlPanelId) => boolean;
+  /**
+   * Open Project > Print Layout, as its menu item does, and set the given title-block and footer fields in it
+   * (also when it is already open). The fields become the project's print layout, like an edit in the dialog.
+   * Returns false, changing nothing, when this deployment or UI profile does not offer the print layout.
+   * Throws TypeError for an unknown field, a wrong type or text over 1000 characters. Fork-only; optional on
+   * older hosts, so call it with optional chaining.
+   */
+  openPrintLayout?: (prefill?: GeoLibrePrintLayoutPrefill) => boolean;
   setBuiltInMapControlVisible: (control: GeoLibreBuiltInMapControl, visible: boolean) => boolean;
   getBuiltInMapControlPosition: (control: GeoLibreBuiltInMapControl) => GeoLibreMapControlPosition;
   setBuiltInMapControlPosition: (

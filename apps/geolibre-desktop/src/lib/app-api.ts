@@ -33,6 +33,7 @@ import type {
   GeoLibreControlPanelId,
   GeoLibreMeasureOptions,
   GeoLibreMinimapOptions,
+  GeoLibrePrintLayoutPrefill,
   GeoLibreDeckGL,
   GeoLibreDownloadFolder,
   GeoLibreEditSessionChange,
@@ -120,6 +121,7 @@ import {
   isBlockedUrlError,
   vectorDownloadFileName,
 } from "./vector-url-fetch";
+import { requestPrintLayout, sanitizePrintLayoutPrefill } from "./print-layout-request";
 
 type PluginsModule = typeof GeoLibrePlugins;
 
@@ -972,6 +974,9 @@ export function createAppAPI(
     ): void => host.openControlPanel(api, id, options),
     closeControlPanel: (id: GeoLibreControlPanelId): void => host.closeControlPanel(api, id),
     isControlPanelVisible: host.isControlPanelVisible,
+    // Sanitise first so a bad prefill throws even when no toolbar is mounted.
+    openPrintLayout: (prefill?: GeoLibrePrintLayoutPrefill): boolean =>
+      requestPrintLayout(sanitizePrintLayoutPrefill(prefill)),
     addMapControl: (
       control: Parameters<MapEngine["addControl"]>[0],
       position?: Parameters<MapEngine["addControl"]>[1],

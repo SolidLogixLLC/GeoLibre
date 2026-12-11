@@ -13,6 +13,10 @@ import {
 import type { LayoutOptions } from "../../lib/print-layout";
 import { canGeoreferencePrint } from "../../lib/print-layout-export";
 import { substituteAtlasTokens } from "../../lib/print-atlas";
+import {
+  subscribePrintLayoutPrefill,
+  takePendingPrintLayoutPrefill,
+} from "../../lib/print-layout-request";
 import { useMapCapabilities } from "../../hooks/useMapCapabilities";
 import {
   CONTROLS_MAX_WIDTH,
@@ -148,6 +152,19 @@ export function PrintLayoutDialog({
   useEffect(() => {
     setPrintLayout(layout);
   }, [layout, setPrintLayout]);
+
+  // A plugin's prefill (`openPrintLayout`) lands in the same reducer as an edit,
+  // so the push effect above writes it to the project. Take a request already
+  // waiting on mount (one made while this dialog was remounting for a project
+  // load) and every later one, whether or not the dialog is open.
+  useEffect(() => {
+    const applyPendingPrefill = () => {
+      const patch = takePendingPrintLayoutPrefill();
+      if (patch) dispatch({ type: "setLayout", patch });
+    };
+    applyPendingPrefill();
+    return subscribePrintLayoutPrefill(applyPendingPrefill);
+  }, []);
 
   const {
     options: baseOptions,

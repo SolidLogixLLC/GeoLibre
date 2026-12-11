@@ -14,6 +14,10 @@ import { tileRequestHeadersFor } from "@geolibre/map/tile-request-headers";
 import { createAppAPI, type AppApiHost } from "../apps/geolibre-desktop/src/lib/app-api";
 import { GEOMETRY_EDIT_QUEUE_WAIT_MS } from "../apps/geolibre-desktop/src/lib/geometry-edit-session";
 import {
+  setPrintLayoutOpener,
+  takePendingPrintLayoutPrefill,
+} from "../apps/geolibre-desktop/src/lib/print-layout-request";
+import {
   listAssistantToolEntries,
   registerAssistantGuidance,
   registerAssistantTool,
@@ -319,6 +323,65 @@ describe("plugin app API built-in control panels", () => {
     const options = { zoomOffset: -6, width: 320, height: 220 };
     api.openControlPanel("minimap", options);
     assert.deepEqual(calls.at(-1), ["open", api, "minimap", options]);
+  });
+});
+
+describe("plugin app API print layout", () => {
+  it("exposes openPrintLayout and returns false when no toolbar registered an opener", () => {
+    const api = createAppAPI(engineRef(), fakeHost().host);
+    assert.equal(typeof api.openPrintLayout, "function");
+    assert.equal(api.openPrintLayout?.({ title: "T" }), false);
+    assert.equal(takePendingPrintLayoutPrefill(), null);
+  });
+
+  it("passes the sanitised patch to the registered opener and returns its result", () => {
+    const api = createAppAPI(engineRef(), fakeHost().host);
+    const seen: unknown[] = [];
+    let result = true;
+    const clear = setPrintLayoutOpener((patch) => {
+      seen.push(patch);
+      return result;
+    });
+    try {
+      const prefill = { title: "Site vicinity", showFooter: true };
+      assert.equal(api.openPrintLayout?.(prefill), true);
+      assert.deepEqual(takePendingPrintLayoutPrefill(), prefill);
+      assert.notEqual(seen[0], prefill, "the opener gets a copy, not the plugin's object");
+      assert.deepEqual(seen, [prefill]);
+      assert.equal(api.openPrintLayout?.(), true);
+      assert.deepEqual(seen.at(-1), {});
+      takePendingPrintLayoutPrefill();
+      result = false;
+      assert.equal(api.openPrintLayout?.({ title: "T" }), false);
+      assert.equal(takePendingPrintLayoutPrefill(), null);
+    } finally {
+      clear();
+    }
+  });
+
+  it("throws TypeError for an invalid prefill without reaching the opener", () => {
+    const api = createAppAPI(engineRef(), fakeHost().host);
+    let calls = 0;
+    const clear = setPrintLayoutOpener(() => {
+      calls += 1;
+      return true;
+    });
+    try {
+      const invalid: unknown[] = [{ crs: "x" }, { title: 1 }, { showFooter: "yes" }, null, []];
+      for (const prefill of invalid) {
+        assert.throws(
+          () => api.openPrintLayout?.(prefill as never),
+          TypeError,
+          JSON.stringify(prefill),
+        );
+      }
+      assert.equal(calls, 0);
+      assert.equal(takePendingPrintLayoutPrefill(), null);
+    } finally {
+      clear();
+    }
+    // Sanitising comes first, so the error does not depend on a mounted toolbar.
+    assert.throws(() => api.openPrintLayout?.({ crs: "x" } as never), TypeError);
   });
 });
 
