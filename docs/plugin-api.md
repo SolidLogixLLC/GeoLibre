@@ -146,7 +146,9 @@ export interface GeoLibreAppAPI {
     name: string,
     data: FeatureCollection,
     sourcePath?: string,
-    options?: { attribution?: string; transient?: boolean }
+    // `searchable: false` keeps the layer out of the host's feature search
+    // (Layers panel search and command palette); default true.
+    options?: { attribution?: string; transient?: boolean; searchable?: boolean }
   ) => string;
   // Replace a GeoJSON layer's features in place, or remove a layer.
   // See "Updating and removing layers".

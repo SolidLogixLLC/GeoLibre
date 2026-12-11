@@ -119,6 +119,12 @@ export interface GeoLibreGeoJsonLayerOptions {
    * with `updateGeoJsonLayer`) after a project is reopened.
    */
   transient?: boolean;
+  /**
+   * When false, GeoLibre's feature search (the Layers panel search and the
+   * command palette) skips this layer's features. Use it when a plugin search
+   * provider already lists them. Default true. Saved with the layer.
+   */
+  searchable?: boolean;
 }
 
 /** One property displayed by a plugin-registered hover tooltip. */

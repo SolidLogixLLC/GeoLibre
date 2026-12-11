@@ -138,6 +138,10 @@ function classify(haystack: string, needle: string): FeatureMatchKind | null {
  * the way every renderer does it, and a layer inside a hidden group counts as
  * hidden.
  *
+ * A layer a plugin added with `searchable: false` is skipped as well
+ * (`layer.metadata.searchable === false`): the plugin lists those features
+ * through its own search provider.
+ *
  * @param layer A store layer.
  * @param groups The project's layer groups, as an array or a prebuilt id → group
  *   map. Omit when the project has none.
@@ -148,6 +152,7 @@ export function isSearchableLayer(
   groups: LayerGroup[] | ReadonlyMap<string, LayerGroup> = [],
 ): boolean {
   if ((layer.geojson?.features?.length ?? 0) === 0) return false;
+  if (layer.metadata?.searchable === false) return false;
   return effectiveLayerRenderState(layer, groups).visible;
 }
 
