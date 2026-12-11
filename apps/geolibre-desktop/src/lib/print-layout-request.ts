@@ -43,7 +43,8 @@ export type PrintLayoutOpener = (patch: PrintLayoutPatch) => boolean;
  * Validate a plugin's prefill against the whitelist.
  *
  * @param input - What the plugin passed: `undefined` or a plain object.
- * @returns A fresh object holding only the given keys, values unchanged.
+ * @returns A fresh object holding only the given keys, values unchanged. A key
+ *   whose value is `undefined` counts as omitted.
  * @throws TypeError - For anything that is not a plain object, an unknown key, a
  *   string field that is not a string of at most 1000 characters, or a flag that
  *   is not a boolean.
@@ -60,6 +61,7 @@ export function sanitizePrintLayoutPrefill(input: unknown): PrintLayoutPatch {
       throw new TypeError(`openPrintLayout: unknown prefill field "${key}"`);
     }
     const value = source[key];
+    if (value === undefined) continue;
     if (STRING_KEYS.has(key as PrefillKey)) {
       if (typeof value !== "string") {
         throw new TypeError(`openPrintLayout: "${key}" must be a string`);
@@ -149,13 +151,18 @@ export function takePendingPrintLayoutPrefill(): PrintLayoutPatch | null {
  *   privilege filters (`allowedCommands` in the toolbar).
  * @param uiProfile - The active UI profile.
  * @param mobile - Whether the platform is mobile.
- * @returns True iff `filterCommandsForPalette` keeps `project.print-layout`.
+ * @param viewer - Whether the read-only viewer preset (`layout=viewer`) is active;
+ *   it never offers the composer.
+ * @returns True iff not in the viewer preset and `filterCommandsForPalette` keeps
+ *   `project.print-layout`.
  */
 export function isPrintLayoutOffered(
   allowedCommands: readonly { id: string }[],
   uiProfile: UiProfileSettings,
   mobile: boolean,
+  viewer = false,
 ): boolean {
+  if (viewer) return false;
   const command = allowedCommands.find((entry) => entry.id === PRINT_LAYOUT_COMMAND_ID);
   if (!command) return false;
   // The palette gate reads only `id`; the rest of the command is not needed here.

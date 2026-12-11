@@ -278,16 +278,19 @@ export function TopToolbar({
   // opener is registered once per mount, not on every render.
   // The user agent is fixed for the session, as in usePaletteCommands.
   const mobile = useMemo(() => isMobile(), []);
-  const printLayoutGateRef = useRef({ allowedCommands, uiProfile, mobile });
+  const printLayoutGateRef = useRef({ allowedCommands, uiProfile, mobile, viewer });
   useEffect(() => {
-    printLayoutGateRef.current = { allowedCommands, uiProfile, mobile };
+    printLayoutGateRef.current = { allowedCommands, uiProfile, mobile, viewer };
   });
   const { setPrintLayoutOpen } = dialogs;
   useEffect(
     () =>
       setPrintLayoutOpener(() => {
         const gate = printLayoutGateRef.current;
-        if (!isPrintLayoutOffered(gate.allowedCommands, gate.uiProfile, gate.mobile)) return false;
+        // The read-only viewer preset has no Project menu, so it never offers the composer.
+        if (!isPrintLayoutOffered(gate.allowedCommands, gate.uiProfile, gate.mobile, gate.viewer)) {
+          return false;
+        }
         setPrintLayoutOpen(true);
         return true;
       }),

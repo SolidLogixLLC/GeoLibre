@@ -1604,18 +1604,20 @@ the project.
 and sets title-block and footer fields in it. It also works when the dialog is
 already open. It returns `true` once the composer is open. It returns `false`,
 changing nothing, when the deployment or UI profile does not offer the print
-layout: it uses the same capability, privilege and UI-profile gates as the
-`project.print-layout` command-palette entry, and it returns `false` when no
-toolbar is mounted.
+layout (it uses the same capability, privilege and UI-profile gates as the
+`project.print-layout` command-palette entry), in the read-only viewer preset
+(`layout=viewer`), or when no toolbar is mounted.
 
 The prefill accepts only these fields; an unknown field, a value of the wrong
-type or a text over 1,000 characters throws `TypeError` before anything changes:
+type or a text over 1,000 characters throws `TypeError` before anything changes.
+A field whose value is `undefined` counts as omitted:
 
 - `title`, `subtitle`, `footerText` (strings, kept exactly as given)
 - `showTitle`, `showSubtitle`, `showFooter` (booleans)
 
 The fields become the project's print layout, as an edit in the dialog does:
-they replace what was there, mark the project changed, and are saved with it.
+they replace what was there, mark the project changed when they change the
+layout (an identical prefill does not), and are saved with it.
 Fields not given are left as they are. This is separate from the `print` control
 panel above, which is the scripting API's Print control.
 

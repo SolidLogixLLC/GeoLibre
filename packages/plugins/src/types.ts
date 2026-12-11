@@ -1574,8 +1574,11 @@ export interface GeoLibreAppAPI {
   /**
    * Open Project > Print Layout, as its menu item does, and set the given title-block and footer fields in it
    * (also when it is already open). The fields become the project's print layout, like an edit in the dialog.
-   * Returns false, changing nothing, when this deployment or UI profile does not offer the print layout.
-   * Throws TypeError for an unknown field, a wrong type or text over 1000 characters. Fork-only; optional on
+   * The project is marked changed when the fields change the layout (an identical prefill does not).
+   * Returns false, changing nothing, when no opener is registered (the toolbar is not mounted), when this
+   * deployment or UI profile does not offer the print layout, or in the read-only viewer preset.
+   * Throws TypeError for an unknown field, a wrong type or text over 1000 characters; an `undefined` value
+   * counts as omitted. Fork-only; optional on
    * older hosts, so call it with optional chaining.
    */
   openPrintLayout?: (prefill?: GeoLibrePrintLayoutPrefill) => boolean;

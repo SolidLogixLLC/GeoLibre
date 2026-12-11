@@ -57,6 +57,15 @@ describe("sanitizePrintLayoutPrefill", () => {
     assert.deepEqual(sanitizePrintLayoutPrefill(FULL_PREFILL), FULL_PREFILL);
   });
 
+  it("treats an undefined value as omitted and still rejects other wrong types", () => {
+    assert.deepEqual(sanitizePrintLayoutPrefill({ title: undefined, footerText: "x" }), {
+      footerText: "x",
+    });
+    assert.deepEqual(sanitizePrintLayoutPrefill({ showFooter: undefined }), {});
+    assert.throws(() => sanitizePrintLayoutPrefill({ title: undefined, crs: undefined }), TypeError);
+    assert.throws(() => sanitizePrintLayoutPrefill({ title: undefined, showTitle: null }), TypeError);
+  });
+
   it("accepts text of exactly 1000 characters and an empty string", () => {
     const edge = "x".repeat(1000);
     assert.deepEqual(sanitizePrintLayoutPrefill({ subtitle: edge, title: "" }), {
@@ -204,6 +213,21 @@ describe("isPrintLayoutOffered", () => {
 
   it("is true with the default profile when the command is in the list", () => {
     assert.equal(isPrintLayoutOffered(registry, DEFAULT_UI_PROFILE_SETTINGS, false), true);
+  });
+
+  it("is false in the read-only viewer preset even when the palette would offer it", () => {
+    assert.equal(isPrintLayoutOffered(registry, DEFAULT_UI_PROFILE_SETTINGS, false, true), false);
+    assert.equal(isPrintLayoutOffered(registry, DEFAULT_UI_PROFILE_SETTINGS, false, false), true);
+    // A viewer opener built on the gate declines without touching the pending patch.
+    const clear = setPrintLayoutOpener(() =>
+      isPrintLayoutOffered(registry, DEFAULT_UI_PROFILE_SETTINGS, false, true),
+    );
+    try {
+      assert.equal(requestPrintLayout({ title: "T" }), false);
+      assert.equal(takePendingPrintLayoutPrefill(), null);
+    } finally {
+      clear();
+    }
   });
 
   it("is false when the list lacks the command", () => {
