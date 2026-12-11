@@ -52,6 +52,7 @@ export const SYMBOL_STYLE_KEYS = [
   "strokeWidthUnit",
   "strokeOpacity",
   "strokeDash",
+  "strokeDashExpression",
   "strokeBlur",
   "fillOpacity",
   "circleRadius",

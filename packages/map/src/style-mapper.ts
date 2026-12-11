@@ -57,6 +57,15 @@ function layerOpacityForBlend(style: LayerStyle): number {
 }
 
 /**
+ * The data-driven dash pattern a layer style carries, as a parsed MapLibre
+ * expression (fork addition, `strokeDashExpression`); `null` when it is empty
+ * or not a JSON array, so the static {@link strokeDashValue} applies.
+ */
+function strokeDashExpressionValue(style: LayerStyle): unknown[] | null {
+  return parseJsonExpression(styleValue(style, "strokeDashExpression"));
+}
+
+/**
  * Whether a polygon's fill draws its 1px hairline outline in the stroke color.
  * Only a solid, opaque stroke keeps it: the line layer draws the real outline,
  * and a hairline under a dashed or translucent one would show through. A
@@ -72,6 +81,7 @@ function layerOpacityForBlend(style: LayerStyle): number {
 export function fillOutlineDrawn(style: LayerStyle): boolean {
   return (
     strokeDashValue(style) === null &&
+    strokeDashExpressionValue(style) === null &&
     strokeOpacityValue(style) >= 1 &&
     styleValue(style, "simpleStyleEnabled") !== true
   );
@@ -177,6 +187,9 @@ export function fillExtrusionPaint(style: LayerStyle, opacity: number) {
  */
 export function linePaint(style: LayerStyle, opacity: number) {
   const dash = strokeDashValue(style);
+  // A per-feature dash authored as a MapLibre expression overrides the static
+  // pattern (fork addition, `strokeDashExpression`).
+  const dashExpression = strokeDashExpressionValue(style);
   const blur = strokeBlurValue(style);
   // A zoom-driven width authored as a MapLibre expression overrides the plain
   // width (fork addition, used by fault cartography).
@@ -186,7 +199,13 @@ export function linePaint(style: LayerStyle, opacity: number) {
     "line-width": (widthExpression ??
       lineWidthValue(style)) as unknown as PropertyValueSpecification<number>,
     "line-opacity": scaleByOpacity(strokeOpacityPaintValue(style), opacity),
-    ...(dash ? { "line-dasharray": dash as unknown as PropertyValueSpecification<number[]> } : {}),
+    ...(dashExpression
+      ? {
+          "line-dasharray": dashExpression as unknown as PropertyValueSpecification<number[]>,
+        }
+      : dash
+        ? { "line-dasharray": dash as unknown as PropertyValueSpecification<number[]> }
+        : {}),
     ...(blur > 0 ? { "line-blur": blur } : {}),
     // See the note on `fill-layer-opacity` in fillPaint.
     "line-layer-opacity": layerOpacityForBlend(style),

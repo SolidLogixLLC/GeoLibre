@@ -504,6 +504,13 @@ export interface LayerStyle {
    * takes them. Empty draws a solid line. See {@link STROKE_DASH_PRESETS}.
    */
   strokeDash: number[];
+  /**
+   * Optional MapLibre expression (serialized as JSON) for the dash pattern of
+   * lines and polygon outlines; it must evaluate to an array of numbers (use
+   * `["literal", [...]]`). When non-empty and valid it overrides
+   * {@link strokeDash}. Kept as text so project JSON stays portable.
+   */
+  strokeDashExpression: string;
   /** Blur in pixels applied to lines and polygon outlines; 0 keeps them sharp. */
   strokeBlur: number;
   fillOpacity: number;
