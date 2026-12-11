@@ -108,9 +108,31 @@ export function buildLegend(
     const swatches = legendSwatchesForLayer(layer, options);
     // No swatches means a type with no meaningful legend representation.
     if (swatches.length === 0) continue;
-    entries.push({ id: layer.id, name: layer.name, swatches });
+    const note = layerLegendNote(layer);
+    entries.push({ id: layer.id, name: layer.name, swatches, ...(note ? { note } : {}) });
   }
   return entries;
+}
+
+/** Longest legend note drawn, in code points; longer notes end in an ellipsis. */
+export const LEGEND_NOTE_MAX_LENGTH = 200;
+
+/**
+ * The layer's legend note as drawn, or "" for none. Plain text only: a non-string
+ * reads as "", every control character becomes a space, whitespace runs collapse
+ * to one space, and text past {@link LEGEND_NOTE_MAX_LENGTH} code points is cut to
+ * one fewer plus an ellipsis. The stored value is not changed.
+ */
+export function layerLegendNote(layer: GeoLibreLayer): string {
+  const raw: unknown = styleValue(layer.style, "legendNote");
+  if (typeof raw !== "string") return "";
+  const text = raw
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const points = Array.from(text);
+  if (points.length <= LEGEND_NOTE_MAX_LENGTH) return text;
+  return `${points.slice(0, LEGEND_NOTE_MAX_LENGTH - 1).join("")}…`;
 }
 
 /**
@@ -444,7 +466,12 @@ export function applyLegendConfig(base: LegendEntry[], config: LegendConfig): Le
     const name = renderedLabel(entryOverride?.label, entry.name);
 
     if (entry.swatches.length <= 1) {
-      result.push({ id: entry.id, name, swatches: entry.swatches });
+      result.push({
+        id: entry.id,
+        name,
+        swatches: entry.swatches,
+        ...(entry.note ? { note: entry.note } : {}),
+      });
       continue;
     }
 
@@ -471,7 +498,7 @@ export function applyLegendConfig(base: LegendEntry[], config: LegendConfig): Le
     });
     // Every class hidden: drop the whole entry rather than render an empty box.
     if (swatches.length === 0) continue;
-    result.push({ id: entry.id, name, swatches });
+    result.push({ id: entry.id, name, swatches, ...(entry.note ? { note: entry.note } : {}) });
   }
   return result;
 }

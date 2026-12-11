@@ -303,6 +303,8 @@ export interface LegendEntry {
   id: string;
   name: string;
   swatches: LegendSwatch[];
+  /** Plain-text note drawn under the entry; absent when the layer has none. */
+  note?: string;
 }
 
 /** Corner of the map body a composed panel is anchored to. */
@@ -2409,6 +2411,41 @@ function truncateToWidth(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
   return `${text.slice(0, lo)}…`;
 }
 
+/** Most lines a legend note wraps to in the print legend. */
+const LEGEND_NOTE_MAX_LINES = 3;
+
+/**
+ * Wrap a legend note greedily on spaces into at most `maxLines` lines no wider
+ * than `maxWidth`, using the context's current font. A word wider than the
+ * line is cut with an ellipsis; text left over after the last line is folded
+ * into it and ellipsized.
+ */
+function wrapLegendNote(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+): string[] {
+  const words = text.split(" ");
+  const lines: string[] = [];
+  let index = 0;
+  while (index < words.length && lines.length < maxLines) {
+    let line = words[index]!;
+    index += 1;
+    while (index < words.length) {
+      const next = `${line} ${words[index]}`;
+      if (ctx.measureText(next).width > maxWidth) break;
+      line = next;
+      index += 1;
+    }
+    lines.push(line);
+  }
+  if (index < words.length) {
+    lines[lines.length - 1] = [lines[lines.length - 1], ...words.slice(index)].join(" ");
+  }
+  return lines.map((line) => truncateToWidth(ctx, line, maxWidth));
+}
+
 type DataTableSpec = NonNullable<LayoutOptions["dataTable"]>;
 
 /**
@@ -2869,6 +2906,8 @@ function drawLegend(
   const chromeH = pad * 2 + (hasTitle ? titleSize + unit : 0);
   const baseSwatch = unit * 2;
   const baseRowH = unit * 2.6;
+  const noteRowH = unit * 2.1;
+  const noteFont = `italic 400 ${labelSize * 0.9}px system-ui, sans-serif`;
   // Proportional sizes are MapLibre CSS-pixel radii. Size the legend column and
   // rows around their actual footprint after the captured map is fitted into
   // the page, so the ramp remains 1:1 with the symbols visible behind it.
@@ -2931,6 +2970,8 @@ function drawLegend(
     size?: number;
     /** True for a groupByLayer layer heading: scaffolding, not a legend item. */
     heading?: boolean;
+    /** True for one line of an entry's note: muted, no swatch, indented to the labels. */
+    legendNote?: boolean;
   }[] = [];
   for (const entry of entries) {
     if (entry.swatches.length <= 1) {
@@ -2967,14 +3008,46 @@ function drawLegend(
         });
       }
     }
+    // One placeholder per note; wrapped into its lines below once the legend's
+    // width is known.
+    if (entry.note) {
+      rows.push({ entryId: entry.id, color: "", text: entry.note, legendNote: true });
+    }
+  }
+
+  if (rows.some((r) => r.legendNote)) {
+    // Measuring pass, restored here because the early return below runs before
+    // the main ctx.save(). A note wraps to the width of the rest of the legend
+    // (at least 24 units) so it never widens the box much.
+    ctx.save();
+    ctx.font = `600 ${titleSize}px system-ui, sans-serif`;
+    let widest = hasTitle ? ctx.measureText(title).width : 0;
+    ctx.font = `400 ${labelSize}px system-ui, sans-serif`;
+    for (const r of rows) {
+      if (r.legendNote) continue;
+      const w = ctx.measureText(r.text).width + (r.color || r.marker ? swatchColumn + unit : 0);
+      if (w > widest) widest = w;
+    }
+    const wrapWidth = Math.max(widest, unit * 24) - (swatchColumn + unit);
+    ctx.font = noteFont;
+    const wrapped = rows.flatMap((r) =>
+      r.legendNote
+        ? wrapLegendNote(ctx, r.text, wrapWidth, LEGEND_NOTE_MAX_LINES).map((line) => ({
+            ...r,
+            text: line,
+          }))
+        : [r],
+    );
+    ctx.restore();
+    rows.splice(0, rows.length, ...wrapped);
   }
 
   const rowHasSwatch = (r: { color: string; marker?: LegendMarker }): boolean =>
     Boolean(r.color) || Boolean(r.marker);
   const rowSwatchSize = (r: { entryId: string; size?: number }): number =>
     r.size === undefined ? baseSwatch : (entrySizedSwatch.get(r.entryId) ?? baseSwatch);
-  const rowHeight = (r: { entryId: string; size?: number }): number =>
-    Math.max(baseRowH, rowSwatchSize(r) + unit * 0.6);
+  const rowHeight = (r: { entryId: string; size?: number; legendNote?: boolean }): number =>
+    r.legendNote ? noteRowH : Math.max(baseRowH, rowSwatchSize(r) + unit * 0.6);
 
   // Fit the rows to the space the caller allows. A categorized layer can carry
   // dozens of classes, and the legend is clipped to the map body, so without
@@ -3009,10 +3082,15 @@ function drawLegend(
         // cut that lands right after one drops it too rather than printing a
         // section title that describes nothing.
         let kept = fitRows;
+        // A cut inside an entry's note lines drops the whole note, never part
+        // of it.
+        if (rows[kept]!.legendNote) {
+          while (kept > 0 && rows[kept - 1]!.legendNote) kept -= 1;
+        }
         while (kept > 0 && rows[kept - 1]!.heading) kept -= 1;
         // Headings are scaffolding, so the note counts elided class rows only;
         // counting the headings too would overstate what the reader is missing.
-        hiddenRows = rows.slice(kept).filter((r) => !r.heading).length;
+        hiddenRows = rows.slice(kept).filter((r) => !r.heading && !r.legendNote).length;
         rows.length = kept;
       }
     }
@@ -3030,6 +3108,14 @@ function drawLegend(
     if (w > maxText) maxText = w;
   }
   if (hasNote) maxText = Math.max(maxText, ctx.measureText(note).width);
+  if (rows.some((r) => r.legendNote)) {
+    ctx.font = noteFont;
+    for (const r of rows) {
+      if (!r.legendNote) continue;
+      const w = ctx.measureText(r.text).width + swatchColumn + unit;
+      if (w > maxText) maxText = w;
+    }
+  }
 
   const boxW = maxText + pad * 2;
   const titleBlock = hasTitle ? titleSize + unit : 0;
@@ -3062,6 +3148,13 @@ function drawLegend(
     const height = rowHeight(r);
     const rowSwatch = rowSwatchSize(r);
     const cy = rowTop + height / 2 + labelSize * 0.35;
+    if (r.legendNote) {
+      ctx.fillStyle = colors.muted;
+      ctx.font = noteFont;
+      ctx.fillText(r.text, x + pad + swatchColumn + unit, cy);
+      rowTop += height;
+      continue;
+    }
     const hasSwatch = rowHasSwatch(r);
     const textX = hasSwatch ? x + pad + swatchColumn + unit : x + pad;
     const sx = x + pad + (swatchColumn - rowSwatch) / 2;

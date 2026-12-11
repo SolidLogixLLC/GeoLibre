@@ -766,6 +766,7 @@ function LegendEntryRow({
     entry.fieldLabel ||
     classificationLabel ||
     entry.gradient ||
+    entry.note ||
     editingCustom ||
     visibleRows.length > 0,
   );
@@ -966,6 +967,15 @@ function LegendEntryRow({
             opacity={entry.opacity}
           />
         </div>
+      )}
+
+      {!bodyCollapsed && entry.note && (
+        <p
+          className="ms-6 mt-1 line-clamp-3 break-words text-[10px] italic leading-snug text-muted-foreground"
+          title={entry.note}
+        >
+          {entry.note}
+        </p>
       )}
     </li>
   );

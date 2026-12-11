@@ -129,6 +129,7 @@
     "rasterSaturation": 0,
     "rasterContrast": 0,
     "rasterHueRotate": 0,
+    "legendNote": "",
     "blendMode": "normal"
   },
   "DEFAULT_PROJECT_PREFERENCES": {

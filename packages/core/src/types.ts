@@ -728,6 +728,14 @@ export interface LayerStyle {
   rasterContrast: number;
   rasterHueRotate: number;
   /**
+   * One line of plain text drawn muted under this layer's entry in the on-map
+   * legend and the print legend, for a meaning the swatches cannot show (for
+   * example what a dashed line means). Empty draws nothing. Never parsed as
+   * markup; whitespace collapses and text past 200 characters is cut with an
+   * ellipsis when drawn.
+   */
+  legendNote: string;
+  /**
    * How this layer composites onto whatever is drawn beneath it. `"normal"`
    * (the default) is ordinary alpha compositing; `"multiply"` is the classic
    * cartographic case of laying colour over a hillshade so the relief still

@@ -33,6 +33,7 @@ import {
   diagramSwatches,
   geometryGeneratorLegendParts,
   isVectorStyledLayer,
+  layerLegendNote,
   NON_LEGEND_TYPES,
   pointMarkerSwatch,
   type GeometryGeneratorLegendLabels,
@@ -106,6 +107,11 @@ export interface AutoLegendEntry {
    * "Quantile, 5 classes". Absent for every other entry kind.
    */
   classification?: AutoLegendClassification;
+  /**
+   * Plain-text note from the layer's style, drawn under the entry; absent when
+   * there is none or for a standalone section.
+   */
+  note?: string;
   rows: AutoLegendRow[];
   gradient: AutoLegendGradient | null;
   /** Compound opacity applied to this entry's swatches. */
@@ -932,6 +938,7 @@ export function buildAutoLegend(
         standalone: false,
         opacity: custom ? 1 : entryOpacity(layer),
         classification,
+        note: layerLegendNote(layer),
       }),
     );
   }
@@ -977,6 +984,7 @@ function finishEntry(
     standalone: boolean;
     opacity: number;
     classification?: AutoLegendClassification;
+    note?: string;
   },
 ): AutoLegendEntry {
   const { config } = context;
@@ -989,6 +997,7 @@ function finishEntry(
     headerSwatch,
     ...(fieldLabel ? { fieldLabel } : {}),
     ...(context.classification ? { classification: context.classification } : {}),
+    ...(context.note ? { note: context.note } : {}),
     rows: rows.map((row, index) => {
       const key = legendRowKey(id, index);
       const override = config.overrides[key];
@@ -1081,6 +1090,7 @@ export function serializeLegend(entries: AutoLegendEntry[], title: string): stri
               },
             }
           : {}),
+        ...(entry.note ? { note: entry.note } : {}),
       })),
   };
   return JSON.stringify(payload, null, 2);
