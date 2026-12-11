@@ -41,6 +41,7 @@ import type {
   GeoLibreFeatureInteractionOptions,
   GeoLibreFileDialogOptions,
   GeoLibreGeoJsonLayerOptions,
+  GeoLibreLayerBadge,
   GeoLibrePointCloudLayerOptions,
   GeoLibreRasterWindowOptions,
   GeoLibreTileLayerOptions,
@@ -83,6 +84,7 @@ import { fetchUrlBytes } from "./native-http";
 import { nativeWmsTileUrl } from "./native-wms-url";
 import { openExternalLink } from "./open-external";
 import type { pluginCredentialHost } from "./plugin-credentials";
+import { setPluginLayerBadge } from "./plugin-layer-badges";
 import { createPluginLayerGroupActions } from "./plugin-layer-groups";
 import { pluginLayerMetadata } from "./plugin-layer-metadata";
 import { createPluginLayerQueries } from "./plugin-layer-queries";
@@ -432,6 +434,8 @@ export function createAppAPI(
       addPluginVectorTileLayer(name, url, options),
     setLayerRequestHeaders: (layerId: string, headers: Record<string, string> | null) =>
       setPluginLayerRequestHeaders(layerId, headers),
+    setLayerBadge: (layerId: string, badge: GeoLibreLayerBadge | null) =>
+      setPluginLayerBadge(layerId, badge),
     setUrlRequestHeaders: (urlPrefix: string, headers: Record<string, string> | null) =>
       setPluginUrlRequestHeaders(urlPrefix, headers),
     addWmsLayer: (name: string, options: GeoLibreWmsLayerOptions) => {

@@ -212,6 +212,7 @@ export interface GeoLibreAppAPI {
     urlPrefix: string,
     headers: Record<string, string> | null
   ) => void;
+  setLayerBadge?: (layerId: string, badge: GeoLibreLayerBadge | null) => boolean;
   addWmsLayer?: (name: string, options: GeoLibreWmsLayerOptions) => string;
   addWfsLayer?: (name: string, options: GeoLibreWfsLayerOptions) => Promise<string>;
   // Native client-side COG (reads the GeoTIFF directly; band/rescale/colormap/
@@ -1267,6 +1268,28 @@ app.setUrlRequestHeaders?.("https://tiles.example.org/preview/", null);
 - Every tile and TileJSON request whose URL starts with the prefix carries the headers, whichever source asks, so set them before adding the source. The prefix follows a layer's rule (a fixed host and the start of a path; a template is cut at its first `{`), and an unscoped one throws.
 - They belong to the plugin, not to a layer or the project: held in memory, never saved, and sent until the plugin clears them with `null`, so clear them in `deactivate`. Calling it again for the same prefix replaces them, which is how a refreshed token is put in.
 - Where a layer's own headers also match, the longer prefix wins, and on the same prefix the layer's do. The `MapLibre only` and `CORS` notes above apply here too.
+
+### Badges on Layers panel rows
+
+A plugin that tracks a state worth showing next to a layer (a restricted layer, a source that could not be refreshed, a service that is not answering) can put a small badge on the layer's row in the Layers panel with `setLayerBadge`:
+
+```typescript
+type GeoLibreLayerBadge = {
+  kind: "lock" | "info" | "ok" | "warning" | "error";
+  label: string; // 1 to 120 characters once trimmed
+};
+
+app.setLayerBadge?.(layerId, { kind: "lock", label: "Restricted (analyst)" });
+
+// The condition changed: replace the badge, or clear it.
+app.setLayerBadge?.(layerId, { kind: "warning", label: "Not synced since 14:05" });
+app.setLayerBadge?.(layerId, null);
+```
+
+- **One badge per layer.** The last call wins; `null` clears it. The icon follows `kind` (`lock` a padlock, `info`, `ok`, `warning`, `error`) and sits after the layer name, beside the host's own marks. The `label` is the tooltip and the icon's accessible name (`role="img"`), so keep it short and plain; it is shown as written and is not translated.
+- **Session only, and tied to the layer.** Badges are held in memory, never written to the layer, a saved project, a share or an export. They're dropped when the layer is removed, whichever way (the Layers panel, undo, a plugin), and when another project opens.
+- **Inert until used.** There is no setting; a host where no plugin calls it draws the rows as before.
+- `setLayerBadge` returns false when there is no such layer (and changes nothing). It throws a `TypeError` on a `kind` that isn't one of the five, or on a `label` that isn't a string, is empty once trimmed, or is longer than 120 characters. Don't put credentials or other private data in a label: anyone looking at the panel can read it.
 
 ## Plugin assets
 

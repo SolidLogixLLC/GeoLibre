@@ -20,6 +20,7 @@ import {
   useAppStore,
 } from "@geolibre/core";
 import type { GeoLibreLayer, LayerGroup } from "@geolibre/core";
+import type { GeoLibreLayerBadge } from "@geolibre/plugins";
 import {
   globeGeoJsonOverBudgetCount,
   isArcGISImageServiceLayer,
@@ -35,6 +36,8 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "
 import {
   ChevronDown,
   ChevronUp,
+  CircleCheck,
+  CircleX,
   Eye,
   EyeOff,
   Filter,
@@ -47,12 +50,14 @@ import {
   PencilRuler,
   ShieldCheck,
   Trash2,
+  TriangleAlert,
   ZoomIn,
 } from "lucide-react";
 import { layerFilteredHintKey } from "../../../lib/layer-filter-hint";
 import { activateLayerPreservingSelection } from "../../../lib/selection-actions";
 import { getLayerRefreshConfig } from "../../../lib/layer-refresh";
 import { notify } from "../../../lib/notify";
+import { usePluginLayerBadgeStore } from "../../../lib/plugin-layer-badges";
 import { LayerSwatchIcon } from "../LayerSwatchIcon";
 import {
   hasNativeIdentifyLayers,
@@ -66,6 +71,36 @@ import { LayerActionsTouchSheet } from "./LayerActionsTouchSheet";
 import { LayerOpacitySlider } from "./LayerOpacitySlider";
 import { useDesktopSettingsStore } from "../../../hooks/useDesktopSettings";
 import { useCompactLayerList } from "./useCompactLayerList";
+
+const PLUGIN_BADGE_ICONS = {
+  lock: Lock,
+  info: Info,
+  ok: CircleCheck,
+  warning: TriangleAlert,
+  error: CircleX,
+} as const;
+
+const PLUGIN_BADGE_COLOURS: Record<GeoLibreLayerBadge["kind"], string> = {
+  lock: "text-amber-500",
+  warning: "text-amber-500",
+  error: "text-destructive",
+  ok: "text-muted-foreground",
+  info: "text-muted-foreground",
+};
+
+/** The mark a plugin set on the row with `setLayerBadge`: an icon with a tooltip. */
+function PluginLayerBadgeMark({ badge }: { badge: GeoLibreLayerBadge }) {
+  const Icon = PLUGIN_BADGE_ICONS[badge.kind];
+  return (
+    <span title={badge.label} data-plugin-layer-badge={badge.kind}>
+      <Icon
+        className={`h-3 w-3 shrink-0 ${PLUGIN_BADGE_COLOURS[badge.kind]}`}
+        role="img"
+        aria-label={badge.label}
+      />
+    </span>
+  );
+}
 
 interface LayerRowProps {
   layer: GeoLibreLayer;
@@ -157,6 +192,7 @@ export function LayerRow({
   const setLayerVisibility = useAppStore((s) => s.setLayerVisibility);
   const setLayerOpacity = useAppStore((s) => s.setLayerOpacity);
   const primaryRenderer = useAppStore((s) => s.primaryRenderer);
+  const pluginBadge = usePluginLayerBadgeStore((s) => s.badges[layer.id]);
   const reorderLayer = useAppStore((s) => s.reorderLayer);
   const setIdentifyLayer = useAppStore((s) => s.setIdentifyLayer);
   const { collaboration, mapControllerRef, beginRename, onOpenStylePanel } = menu;
@@ -458,6 +494,7 @@ export function LayerRow({
             />
           </span>
         )}
+        {pluginBadge && <PluginLayerBadgeMark badge={pluginBadge} />}
         {/* A layer filter hides features, so say so on the row:
             without this a filtered layer reads as missing data. */}
         {hasActiveLayerFilter(layer) && (

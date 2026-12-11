@@ -54,6 +54,14 @@ export interface GeoLibrePrintLayoutPrefill {
   showFooter?: boolean;
 }
 
+/** A small mark a plugin shows on a layer's row in the Layers panel. */
+export interface GeoLibreLayerBadge {
+  /** Picks the icon and colour: `lock` and `warning` amber, `error` red, `info` and `ok` muted. */
+  kind: "lock" | "info" | "ok" | "warning" | "error";
+  /** The tooltip and the icon's accessible name: 1 to 120 characters once trimmed. */
+  label: string;
+}
+
 /** Options for the host's overview map. */
 export interface GeoLibreMinimapOptions {
   /** Zoom relative to the main map; negative values show more context. Default -4. */
@@ -934,6 +942,20 @@ export interface GeoLibreAppAPI {
    * forward-compatibility, so call it with optional chaining.
    */
   setLayerRequestHeaders?: (layerId: string, headers: Record<string, string> | null) => boolean;
+  /**
+   * Show a small badge (an icon with a tooltip) on a layer's row in the Layers
+   * panel, for a state the plugin tracks: a restricted layer, a source that
+   * could not be refreshed. One badge per layer: the last call wins, and
+   * `null` clears it. Like {@link setLayerRequestHeaders} it lasts for the
+   * session only: it is held in memory and never written to the layer, a saved
+   * project, a share or an export, and it is dropped when the layer leaves the
+   * project (whichever way) or another project opens. It does nothing until a
+   * plugin calls it. Returns false when there is no such layer; throws a
+   * `TypeError` on a `kind` that is not one of the five or a `label` that is
+   * empty, not a string or over 120 characters once trimmed. Typed optional for
+   * forward-compatibility, so call it with optional chaining.
+   */
+  setLayerBadge?: (layerId: string, badge: GeoLibreLayerBadge | null) => boolean;
   /**
    * Send headers with every tile and TileJSON request whose URL starts with
    * `urlPrefix`, replacing those set for that prefix before; `null` stops
