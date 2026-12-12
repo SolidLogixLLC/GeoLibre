@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { Plugin } from "vite";
 
@@ -20,6 +21,36 @@ import type { Plugin } from "vite";
 const CHUNK_URL_MODULE = /\/src\/lib\/h5wasm-chunk-url\.ts$/;
 
 /**
+ * The on-disk spelling of a resolved module path, with forward slashes.
+ *
+ * Windows paths are case-insensitive but bundler module ids are not. npm can
+ * record a workspace junction's target in whatever case the install's working
+ * directory had (`C:\scripts\…` for `C:\Scripts\…`), so a module reached
+ * through `node_modules/@geolibre/*` and the same module resolved from the app
+ * root get two ids, and h5wasm was bundled twice (two `hdf5_hl-*.js` chunks).
+ * `realpathSync.native` returns the true case and resolves junctions, so both
+ * routes share one id. Other platforms, virtual ids (`\0…`) and ids with a
+ * query are returned unchanged, as is any path that cannot be read.
+ *
+ * @param id - A resolved module id.
+ * @param platform - The platform to normalize for (a seam for tests).
+ * @param realpath - The real-path function (a seam for tests).
+ * @returns The canonical id.
+ */
+export function canonicalModuleId(
+  id: string,
+  platform: NodeJS.Platform = process.platform,
+  realpath: (file: string) => string = realpathSync.native,
+): string {
+  if (platform !== "win32" || id.startsWith("\0") || id.includes("?")) return id;
+  try {
+    return realpath(id).replace(/\\/g, "/");
+  } catch {
+    return id;
+  }
+}
+
+/**
  * Main build: emits h5wasm as a named chunk and exposes its URL through
  * `src/lib/h5wasm-chunk-url.ts`. The chunk keeps the `hdf5_hl` name, which the
  * PWA precache exclusion matches.
@@ -34,8 +65,18 @@ export function sharedH5wasmChunkPlugin(): Plugin {
   return {
     name: "geolibre-shared-h5wasm-chunk",
     apply: "build",
+    // Pre, so resolveId sees "h5wasm" before Vite's own resolver answers it.
+    enforce: "pre",
     buildStart() {
       urlModuleReplaced = false;
+    },
+    // The emitted chunk (no importer) and the lazy import in a workspace
+    // package must resolve to the same id, or they become two chunks.
+    async resolveId(source, importer, options) {
+      if (source !== "h5wasm") return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      if (!resolved || resolved.external) return resolved;
+      return { ...resolved, id: canonicalModuleId(resolved.id) };
     },
     load(id) {
       if (!CHUNK_URL_MODULE.test(id)) return null;
@@ -67,9 +108,18 @@ export function sharedH5wasmChunkPlugin(): Plugin {
         /(?:^|\/)hdf5_hl-[^/]*\.js$/.test(fileName),
       );
       if (copies.length !== 1) {
+        const describe = (fileName: string): string => {
+          const output = bundle[fileName];
+          if (output.type !== "chunk") return `${fileName} (asset)`;
+          return (
+            `${fileName} (facade ${output.facadeModuleId ?? "none"}, ` +
+            `${output.isEntry ? "entry" : output.isDynamicEntry ? "dynamic entry" : "shared"}, ` +
+            `${output.code.length} chars, ${output.moduleIds.length} modules)`
+          );
+        };
         this.error(
           `Expected exactly one h5wasm chunk (hdf5_hl-*.js), found ${copies.length}: ` +
-            `${copies.join(", ") || "none"}. See vite-plugins/shared-h5wasm.ts.`,
+            `${copies.map(describe).join("; ") || "none"}. See vite-plugins/shared-h5wasm.ts.`,
         );
       }
     },
